@@ -1,0 +1,11 @@
+.build/
+dist/
+.DS_Store
+*.xcodeproj
+_feishu/
+_extract/
+_ref/
+_tools/sheet
+_tools/iconsheet
+_skills/
+.claude/

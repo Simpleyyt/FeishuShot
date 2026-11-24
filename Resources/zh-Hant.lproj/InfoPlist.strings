@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "飛書截圖助手";
+"CFBundleName" = "飛書截圖助手";
+"NSScreenCaptureUsageDescription" = "飛書截圖助手會擷取你選取的螢幕區域，並將錄影儲存在本機。";
+"NSMicrophoneUsageDescription" = "你在螢幕錄影中開啟麥克風時，飛書截圖助手會錄製聲音。";
+"NSCameraUsageDescription" = "你在螢幕錄影中開啟相機時，飛書截圖助手會將相機畫面疊加到本機錄影。";
