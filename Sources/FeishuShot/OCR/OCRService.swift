@@ -30,10 +30,10 @@ enum OCRService {
     ]
 
     /// Recognizes text in `image` and returns it as newline-joined lines,
-    /// ordered top-to-bottom then left-to-right. Returns an empty string when
+    /// ordered by text block, then top-to-bottom. Returns an empty string when
     /// nothing is found or the image cannot be decoded.
     static func recognize(image: NSImage) async -> String {
-        let lines = await recognizeLines(image: image)
+        let lines = await recognizeLines(image: image, splitColumns: true)
         guard !Task.isCancelled else { return "" }
         if !lines.isEmpty {
             return lines.map(\.text).joined(separator: "\n")
@@ -78,6 +78,10 @@ enum OCRService {
     /// Recognizes text in `image` and returns ordered text lines with their
     /// source rectangles so result panels can draw per-line copy targets.
     static func recognizeLines(image: NSImage) async -> [RecognizedTextLine] {
+        await recognizeLines(image: image, splitColumns: false)
+    }
+
+    private static func recognizeLines(image: NSImage, splitColumns: Bool) async -> [RecognizedTextLine] {
         let work = RecognitionWork()
         // Read results after synchronous perform returns. Its completion handler
         // can run before perform throws; resuming from both paths was unsafe.
@@ -86,7 +90,7 @@ enum OCRService {
             await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in
                     DispatchQueue.global(qos: .userInitiated).async {
-                        let lines = autoreleasepool { work.recognize(image: image) }
+                        let lines = autoreleasepool { work.recognize(image: image, splitColumns: splitColumns) }
                         continuation.resume(returning: lines)
                     }
                 }
@@ -98,39 +102,109 @@ enum OCRService {
 
     private final class RecognitionWork: @unchecked Sendable {
         private let lock = NSLock()
-        private var request: VNRecognizeTextRequest?
+        private var activeRequests: [VNRequest] = []
         private var cancelled = false
 
-        func recognize(image: NSImage) -> [RecognizedTextLine] {
-            guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-                return []
-            }
+        func recognize(image: NSImage, splitColumns: Bool) -> [RecognizedTextLine] {
+            guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return [] }
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            let request = makeTextRequest()
+            guard perform([request], on: handler) else { return [] }
+            let lines = OCRService.assembleLines(request.results ?? [])
+            guard splitColumns, !lines.isEmpty else { return lines }
+
+            let detection = VNDetectTextRectanglesRequest()
+            detection.reportCharacterBoxes = true
+            guard perform([detection], on: handler),
+                  let gutter = OCRService.columnGutter(in: detection.results ?? [], near: lines, image: cgImage)
+            else { return lines }
+
+            let left = makeTextRequest()
+            left.regionOfInterest = CGRect(x: 0, y: 0, width: gutter, height: 1)
+            let right = makeTextRequest()
+            right.regionOfInterest = CGRect(x: gutter, y: 0, width: 1 - gutter, height: 1)
+            guard perform([left, right], on: handler) else { return lines }
+            let leftLines = OCRService.assembleLines(left.results ?? [])
+            let rightLines = OCRService.assembleLines(right.results ?? [])
+            guard !leftLines.isEmpty, !rightLines.isEmpty else { return lines }
+
+            let columns = leftLines + rightLines
+            // Keep the full-image result when the masked passes lost or duplicated text.
+            let fullCount = OCRService.characterCount(in: lines)
+            let columnCount = OCRService.characterCount(in: columns)
+            return abs(columnCount - fullCount) * 10 <= fullCount ? columns : lines
+        }
+
+        private func makeTextRequest() -> VNRecognizeTextRequest {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
             request.recognitionLanguages = OCRService.preferredRecognitionLanguages
             request.automaticallyDetectsLanguage = true
+            return request
+        }
 
+        private func perform(_ requests: [VNRequest], on handler: VNImageRequestHandler) -> Bool {
             lock.lock()
-            guard !cancelled else { lock.unlock(); return [] }
-            self.request = request
+            guard !cancelled else { lock.unlock(); return false }
+            activeRequests = requests
             lock.unlock()
-
             do {
-                try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
-                return OCRService.assembleLines(request.results ?? [])
+                try handler.perform(requests)
+                return true
             } catch {
-                return []
+                return false
             }
         }
 
         func cancel() {
             lock.lock()
             cancelled = true
-            let request = self.request
+            let requests = activeRequests
             lock.unlock()
-            request?.cancel()
+            requests.forEach { $0.cancel() }
         }
+    }
+
+    /// Find an uninterrupted vertical gutter from glyph bounds. OCR token bounds may
+    /// span the whitespace when the recognizer merged two blocks into one line.
+    private static func columnGutter(
+        in observations: [VNTextObservation],
+        near lines: [RecognizedTextLine],
+        image: CGImage
+    ) -> CGFloat? {
+        let aspect = CGFloat(image.height) / CGFloat(image.width)
+        let textBounds = lines.map { line in
+            line.boundingBox.insetBy(dx: -line.boundingBox.height * aspect * 0.25,
+                                     dy: -line.boundingBox.height * 0.25)
+        }
+        let rows = observations.compactMap { observation -> [CGRect]? in
+            let glyphs = (observation.characterBoxes ?? []).map(\.boundingBox).filter { glyph in
+                let center = CGPoint(x: glyph.midX, y: glyph.midY)
+                return textBounds.contains { $0.contains(center) }
+            }
+            return glyphs.count >= 3 ? glyphs : nil
+        }
+        let glyphs = rows.flatMap { $0 }.sorted { $0.minX < $1.minX }
+        let heights = rows.compactMap { row in row.map(\.height).max() }.sorted()
+        guard glyphs.count >= 6, !heights.isEmpty else { return nil }
+        let minimumGap = heights[heights.count / 2] * aspect * 0.8
+        var rightEdge = glyphs[0].maxX
+        var widestGap = minimumGap
+        var gutter: CGFloat?
+        for (index, glyph) in glyphs.enumerated().dropFirst() {
+            let width = glyph.minX - rightEdge
+            if index >= 3, glyphs.count - index >= 3, width >= widestGap {
+                gutter = (rightEdge + glyph.minX) / 2
+                widestGap = width
+            }
+            rightEdge = max(rightEdge, glyph.maxX)
+        }
+        return gutter
+    }
+
+    private static func characterCount(in lines: [RecognizedTextLine]) -> Int {
+        lines.reduce(0) { $0 + $1.text.count(where: { !$0.isWhitespace }) }
     }
 
     /// Orders observations into natural reading order. Vision bounding boxes

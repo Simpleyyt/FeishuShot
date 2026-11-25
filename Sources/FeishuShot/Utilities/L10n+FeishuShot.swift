@@ -23,6 +23,15 @@ extension L10n {
     static var wxPermissionStatusGranted: String { w("wxPermissionStatusGranted") }
     static var wxPermissionStatusMissing: String { w("wxPermissionStatusMissing") }
     static var wxOpenSystemSettings: String { w("wxOpenSystemSettings") }
+    static var welcomeGuideIntro: String { w("welcomeGuideIntro") }
+    static var welcomeGuidePermission: String { w("welcomeGuidePermission") }
+    static var welcomeGuidePermissionReady: String { w("welcomeGuidePermissionReady") }
+    static var screenRecordingRestart: String { w("screenRecordingRestart") }
+    static var screenRecordingRestartFailed: String { w("screenRecordingRestartFailed") }
+    static func welcomeGuideShortcut(_ shortcut: String) -> String { String(format: w("welcomeGuideShortcut"), shortcut) }
+    static var welcomeGuideMenu: String { w("welcomeGuideMenu") }
+    static var pauseCaptureWhenFeishuRuns: String { w("pauseCaptureWhenFeishuRuns") }
+    static var welcomeGuideFeishu: String { w("welcomeGuideFeishu") }
     static var wxWelcomeTitle: String { w("wxWelcomeTitle") }
     static var wxWelcomeBody: String { w("wxWelcomeBody") }
     static var wxStepPermission: String { w("wxStepPermission") }

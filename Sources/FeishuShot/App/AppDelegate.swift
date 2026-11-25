@@ -18,12 +18,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // A second copy would register the same shortcut and open a second, empty lens next to the first.
-        if let bundleID = Bundle.main.bundleIdentifier,
-           NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains(where: { $0 != .current }) {
-            NSApp.terminate(nil)
-            return
+        if hasEarlierInstance {
+            // LaunchServices may start the replacement while the previous
+            // instance is still finishing its shutdown.
+            Task { @MainActor in
+                let attempts = launchedAfterPermissionChange ? 100 : 30
+                for _ in 0..<attempts {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if !hasEarlierInstance {
+                        finishLaunching()
+                        return
+                    }
+                }
+                NSApp.terminate(nil)
+            }
+        } else {
+            finishLaunching()
         }
+    }
+
+    private var launchedAfterPermissionChange: Bool {
+        CommandLine.arguments.contains(AppPermissions.screenRecordingRestartArgument)
+    }
+
+    private var hasEarlierInstance: Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
+        let current = NSRunningApplication.current
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains { other in
+            guard other.processIdentifier != current.processIdentifier, !other.isTerminated else { return false }
+            if let otherDate = other.launchDate, let currentDate = current.launchDate, otherDate != currentDate {
+                return otherDate < currentDate
+            }
+            return other.processIdentifier < current.processIdentifier
+        }
+    }
+
+    private func finishLaunching() {
         ImageEditLauncher.clearTempDir()
         #if !MAS
         StatusBarController.isCaptureActive = { [weak self] in self?.overlayController != nil }
@@ -40,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBarController = StatusBarController(
             onTakeScreenshot: { [weak self] in self?.handleTrigger() },
             onTakeFullScreenScreenshot: { [weak self] in self?.handleFullScreenScreenshotTrigger() },
+            onRecordScreen: { [weak self] in self?.handleTrigger(mode: .recording) },
             onOpenSettings: { [weak self] in self?.openSettings() }
         )
         statusBarController?.setMenuBarVisible(Defaults.showMenuBar)
@@ -87,10 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         #endif
-        if !Defaults.onboardingCompleted || !AppPermissions.screenRecordingGranted {
-            OnboardingWindowController.shared.show()
-        } else {
-            FeishuChoicePrompt.showIfNeeded()
+        if launchedAfterPermissionChange || needsWelcomeGuide || !LaunchAtLogin.isEnabled {
+            showLaunchWindow()
         }
     }
 
@@ -99,8 +128,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let displayIDs = Set(NSScreen.screens.compactMap { screen in
             screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
         })
-        ScreenSnapshotProvider.shared.invalidateAndPrewarm(displayIDs: displayIDs)
-        OverlayWindowController.invalidateAndPrewarmPresentationSurfaces()
+        if AppPermissions.screenRecordingGranted {
+            ScreenSnapshotProvider.shared.invalidateAndPrewarm(displayIDs: displayIDs)
+            OverlayWindowController.invalidateAndPrewarmPresentationSurfaces()
+        }
     }
 
     /// Opening the app again (Launchpad, Spotlight, double-click) is the way to reach Settings.
@@ -114,29 +145,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Registers the screenshot shortcut only while FeishuShot is supposed to own it (see `FeishuMonitor.shouldOwnShortcut`).
     private func applyHotkeyState() {
         let hotkeys = HotkeyManager.shared
-        if hotkeys.isRecording {
+        guard !hotkeys.isRecording, FeishuMonitor.shared.shouldOwnShortcut() else {
             hotkeys.unregister()
+            hotkeys.unregisterScreenRecording()
             return
         }
 
-        if FeishuMonitor.shared.shouldOwnShortcut() {
-            hotkeys.register { [weak self] context in
-                guard let self else {
-                    context.finish(.ignored)
-                    return
-                }
-                self.handleTrigger(fromShortcut: true, triggerContext: context)
+        hotkeys.register { [weak self] context in
+            guard let self else {
+                context.finish(.ignored)
+                return
             }
-        } else {
-            hotkeys.unregister()
+            self.handleTrigger(fromShortcut: true, triggerContext: context)
         }
-
-
+        hotkeys.registerScreenRecording { [weak self] context in
+            guard let self else {
+                context.finish(.ignored)
+                return
+            }
+            self.handleTrigger(mode: .recording, fromShortcut: true, triggerContext: context)
+        }
     }
 
     // MARK: - Capture
 
     func handleTrigger(
+        mode: CaptureMode = .screenshot,
         fromShortcut: Bool = false,
         triggerContext: CaptureTriggerContext? = nil
     ) {
@@ -145,20 +179,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         context.mark(.handleTrigger)
 
-        guard overlayController == nil else {
+        if let overlayController {
+            let switched = mode == .recording && !FeishuMonitor.shared.isCapturePaused
+                && overlayController.selectRecordingMode()
+            context.finish(switched ? .rerouted : .ignored)
+            return
+        }
+        guard canCaptureOrShowGuide() else {
             context.finish(.ignored)
             return
         }
-        guard AppPermissions.screenRecordingGranted else {
-            context.finish(.ignored)
-            OnboardingWindowController.shared.show()
-            return
-        }
-        if resumeSuspendedEditIfAvailable() {
+        if mode == .screenshot, resumeSuspendedEditIfAvailable() {
             context.finish(.rerouted)
             return
         }
         startCapture(
+            initialMode: mode,
             triggerContext: context,
             onFirstFramePresented: fromShortcut ? {
                 #if !MAS
@@ -170,16 +206,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Select a screen region and pin it immediately after capture.
     func handleQuickPinTrigger() {
-        guard overlayController == nil, AppPermissions.screenRecordingGranted else { return }
+        guard overlayController == nil, canCaptureOrShowGuide() else { return }
         startCapture(postCaptureAction: .quickPin)
     }
 
     func handleFullScreenScreenshotTrigger(fromShortcut: Bool = false) {
         guard overlayController == nil else { return }
-        guard AppPermissions.screenRecordingGranted else {
-            OnboardingWindowController.shared.show()
-            return
-        }
+        guard canCaptureOrShowGuide() else { return }
 
         let focusRestorer = SourceAppFocusRestorer.captureFrontmostApplication()
         let cursorPoint = NSEvent.mouseLocation
@@ -228,6 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func startCapture(
         postCaptureAction: OverlayWindowController.PostCaptureAction = .edit,
+        initialMode: CaptureMode = .screenshot,
         triggerContext: CaptureTriggerContext? = nil,
         onFirstFramePresented: (() -> Void)? = nil
     ) {
@@ -240,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let focusRestorer = SourceAppFocusRestorer.captureFrontmostApplication()
         overlayController = OverlayWindowController(
             postCaptureAction: postCaptureAction,
+            initialMode: initialMode,
             triggerContext: context,
             onFirstFramePresented: onFirstFramePresented,
             onRequestFocusReturn: { focusRestorer.restore() },
@@ -313,7 +348,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Settings
 
+    private var needsWelcomeGuide: Bool {
+        !Defaults.welcomeGuideCompleted || !AppPermissions.screenRecordingGranted
+    }
+
+    private func canCaptureOrShowGuide() -> Bool {
+        guard !FeishuMonitor.shared.isCapturePaused else { return false }
+        guard !AppPermissions.screenRecordingGranted else { return true }
+        showLaunchWindow()
+        return false
+    }
+
+    private func showLaunchWindow() {
+        if needsWelcomeGuide {
+            if SettingsWindowController.shared.window?.isVisible == true {
+                SettingsWindowController.shared.close()
+            }
+            OnboardingWindowController.shared.show()
+        } else {
+            openSettings()
+        }
+    }
+
     private func openSettings() {
+        if OnboardingWindowController.shared.window?.isVisible == true {
+            OnboardingWindowController.shared.close()
+        }
         SettingsWindowController.shared.showAsSettings()
     }
 
@@ -321,8 +381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pendingReopenSettingsWorkItem?.cancel()
         let workItem = DispatchWorkItem { [weak self] in
             guard let self, self.overlayController == nil else { return }
-            if OnboardingWindowController.shared.isVisible { return }
-            self.openSettings()
+            self.showLaunchWindow()
         }
         pendingReopenSettingsWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: workItem)

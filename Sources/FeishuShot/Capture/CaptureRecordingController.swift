@@ -71,12 +71,7 @@ final class CaptureRecordingController: NSObject {
         let bounds = CGDisplayBounds(id)
         let selection = rect.intersection(bounds)
         guard !selection.isEmpty else { throw RecordingError.displayUnavailable }
-        // Leave the recording outline outside the exported region. The top
-        // edge has one point of padding and the other edges have two.
-        let source = selection.width > 4 && selection.height > 3
-            ? CGRect(x: selection.minX + 2, y: selection.minY + 1,
-                     width: selection.width - 4, height: selection.height - 3)
-            : selection
+        let source = ScreenCapturer.insetForCaptureChrome(selection)
         let pixelScale = min(screen.backingScaleFactor, (options.format == .gif ? 1280 : 4096) / max(source.width, source.height))
         let width = max(2, Int(source.width * pixelScale) / 2 * 2)
         let height = max(2, Int(source.height * pixelScale) / 2 * 2)
@@ -366,7 +361,7 @@ final class CaptureRecordingController: NSObject {
         let type: UTType = options.format == .gif ? .gif : .mpeg4Movie
         panel.allowedContentTypes = [type]
         panel.canCreateDirectories = true
-        panel.directoryURL = Defaults.screenshotSaveDirectory
+        panel.directoryURL = Defaults.recordingSavePanelDirectory
         panel.title = L10n.saveRecording
         panel.prompt = L10n.saveRecordingPrompt
         let formatter = DateFormatter()

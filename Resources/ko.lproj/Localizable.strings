@@ -38,7 +38,7 @@
 "shortcutHeader" = "스크린샷";
 "shortcutHint" = "기본값은 ⌘ 두 번 누르기입니다. 사용자 단축키를 설정하면 두 번 누르기는 비활성화됩니다";
 "shortcutDefaultDisplay" = "⌘ 두 번 누르기";
-"shortcutSet" = "기록";
+"shortcutSet" = "변경";
 "shortcutCancel" = "취소";
 "shortcutWaiting" = "키 입력 대기 중";
 "shortcutNeedsModifierTitle" = "수정자 키가 필요합니다";
@@ -639,7 +639,6 @@
 "screenshotQualityCompressed" = "압축";
 "screenshotQualityCompressedHint" = "원본 크기를 유지하고 로컬에서 PNG 압축";
 "screenshotQualityCompressingUpload" = "압축 후 업로드 중";
-"screenshotQualityCompressingSave" = "압축 후 저장 중";
 "screenshotQualityCompressingClipboard" = "압축 후 복사 중";
 "screenshotCompressionFailed" = "이미지 압축 실패";
 
@@ -648,8 +647,6 @@
 "savePathSubtitle" = "스크린샷과 녹화의 기본 저장 위치";
 "askSaveLocationLabel" = "저장 위치 묻기";
 "askSaveLocationHint" = "스크린샷 저장 시 대화상자로 위치를 선택합니다. 끄면 스크린샷 경로에 바로 저장";
-"autoRevealSavedFilesLabel" = "Finder에 표시";
-"autoRevealSavedFilesHint" = "저장 성공 후 Finder에서 저장된 스크린샷 또는 녹화를 선택합니다";
 "recordingSavePathLabel" = "녹화 저장 경로";
 "recordingSaveFormatSettingLabel" = "녹화 형식";
 "recordingSystemAudioLabel" = "시스템 오디오 녹음";
@@ -792,3 +789,13 @@
 "wxUpdateButton" = "업데이트";
 "captureOCRDone" = "완료";
 "captureTranslationHeading" = "콘텐츠를 다음 언어로 번역";
+
+"welcomeGuideIntro" = "화면 기록을 허용하면 메뉴 막대나 단축키로 화면을 캡처할 수 있습니다.";
+"welcomeGuidePermission" = "시스템 설정을 열고 작은 창의 앱을 화면 및 시스템 오디오 기록 목록으로 드래그하세요. +를 눌러 추가할 수도 있습니다. 권한을 켠 후 여기로 돌아와 앱 다시 열기를 클릭하세요.";
+"screenRecordingRestart" = "앱 다시 열기";
+"screenRecordingRestartFailed" = "앱을 다시 열 수 없습니다";
+"welcomeGuidePermissionReady" = "화면 기록이 허용되었습니다. 이제 캡처를 시작할 수 있습니다.";
+"welcomeGuideShortcut" = "%@ 키를 누르거나 메뉴 막대 아이콘에서 캡처하세요.";
+"welcomeGuideMenu" = "메뉴 막대 아이콘에서 스크린샷을 찍거나 앱 설정에서 단축키를 설정하세요.";
+"pauseCaptureWhenFeishuRuns" = "Feishu 실행 중 캡처 일시 중지";
+"welcomeGuideFeishu" = "기본적으로 켜져 있습니다. Feishu를 종료하면 캡처가 다시 활성화됩니다. 앱 설정에서 끌 수 있습니다.";

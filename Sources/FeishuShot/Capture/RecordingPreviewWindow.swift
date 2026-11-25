@@ -71,8 +71,8 @@ final class RecordingPreviewWindow: NSWindowController, NSWindowDelegate {
         titleBar.autoresizingMask = [.width, .minYMargin]
         let title = NSTextField(labelWithString: window.title)
         title.font = .systemFont(ofSize: 13, weight: .semibold)
-        title.textColor = captureSecondaryText
-        title.frame = NSRect(x: 83, y: 6, width: width - 100, height: 18)
+        title.textColor = NSColor(srgbRed: 100 / 255, green: 100 / 255, blue: 100 / 255, alpha: 1)
+        title.frame = NSRect(x: 82, y: 6, width: width - 100, height: 18)
         title.autoresizingMask = [.width]
         titleBar.addSubview(title)
         content.addSubview(titleBar)
@@ -95,7 +95,7 @@ final class RecordingPreviewWindow: NSWindowController, NSWindowDelegate {
 
         label.frame = NSRect(x: 50, y: 10, width: 250, height: 20)
         label.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
-        label.textColor = title.textColor
+        label.textColor = captureSecondaryText
         content.addSubview(label)
         let copyWidth = makeOutputButton(title: Localizer.string("captureRecordingCopy"), trailing: 11,
                                          action: #selector(copyRecording), in: content)
@@ -110,8 +110,8 @@ final class RecordingPreviewWindow: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { nil }
 
     private func makeOutputButton(title: String, trailing: CGFloat, action: Selector, in content: NSView) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 13)
-        let width = max(48, ceil((title as NSString).size(withAttributes: [.font: font]).width) + 10)
+        let font = NSFont.systemFont(ofSize: 12)
+        let width = max(48, ceil((title as NSString).size(withAttributes: [.font: font]).width) + 16)
         let button = NSButton(title: title, target: self, action: action)
         button.frame = NSRect(x: content.bounds.width - trailing - width, y: 5, width: width, height: 30)
         button.isBordered = false

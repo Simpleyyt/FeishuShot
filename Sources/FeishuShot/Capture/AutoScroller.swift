@@ -6,9 +6,8 @@ import ApplicationServices
 /// the user to scroll by hand. Uniform steps mean evenly-spaced frames, which
 /// the stitcher can align far more reliably than uneven manual scrolling.
 ///
-/// The loop posts one fixed scroll step, waits for the screen to settle, asks
-/// the caller to capture a frame, and repeats. When several consecutive frames
-/// report no new content, the page has bottomed out and the loop finishes.
+/// Wheel events run at a fixed cadence independent of frame processing.
+/// When several consecutive captures show no new content, scrolling stops.
 final class AutoScroller {
     /// What a single capture step revealed, reported back by the caller.
     enum StepResult {
@@ -31,8 +30,10 @@ final class AutoScroller {
 
     private let location: CGPoint           // global CG coords (top-left origin)
     private let blockingRect: CGRect        // global CG coords; manual input here is dropped
+    private let controlRect: CGRect?
     private let stepPixels: Int
     private let settleDelay: TimeInterval
+    private let stepInterval: TimeInterval = 0.15
     private let stallThreshold: Int
     private let queue = DispatchQueue(label: "feishushot.auto-scroll", qos: .userInitiated)
     private let eventSource = CGEventSource(stateID: .hidSystemState)
@@ -58,19 +59,22 @@ final class AutoScroller {
     ///   - centerPoint: where to aim the scroll events, in global CG coords.
     ///   - blockingRect: the capture region (global CG coords); the user's own
     ///     mouse input over this region is dropped while auto-scroll runs.
+    ///   - controlRect: the stop button in global CG coordinates. It stays clickable during scrolling.
     ///   - stepPixels: how far to scroll per step (also the overlap hint).
-    ///   - settleDelay: pause after each step so the screen finishes redrawing.
+    ///   - settleDelay: delay between the first wheel event and the first capture.
     ///   - stallThreshold: consecutive no-progress steps that mean "page end".
     init(
         centerPoint: CGPoint,
         blockingRect: CGRect,
+        controlRect: CGRect?,
         stepPixels: Int,
-        settleDelay: TimeInterval = 0.12,
+        settleDelay: TimeInterval = 0.03,
         stallThreshold: Int = 4,
         onKeyPressed: (() -> Void)? = nil
     ) {
         self.location = centerPoint
         self.blockingRect = blockingRect
+        self.controlRect = controlRect
         self.stepPixels = max(20, stepPixels)
         self.settleDelay = settleDelay
         self.stallThreshold = stallThreshold
@@ -79,8 +83,7 @@ final class AutoScroller {
 
     /// Begins the scroll loop on a background queue.
     /// - Parameters:
-    ///   - captureStep: invoked off the main thread after each scroll step;
-    ///     should capture a frame and report what it revealed.
+    ///   - captureStep: invoked off the main thread to sample the content and report progress.
     ///   - onFinished: invoked on the main queue once the page has bottomed
     ///     out (not called if `stop()` cancels the loop first).
     func start(
@@ -111,14 +114,21 @@ final class AutoScroller {
         captureStep: @escaping () -> StepResult,
         onFinished: @escaping () -> Void
     ) {
+        let wheel = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "feishushot.auto-scroll-wheel",
+                                                                         qos: .userInitiated))
+        let initialDelay: TimeInterval = 0.08
+        wheel.schedule(deadline: .now() + initialDelay, repeating: stepInterval, leeway: .milliseconds(2))
+        wheel.setEventHandler { [weak self] in
+            guard let self, !self.cancelled else { return }
+            self.postScrollStep()
+        }
+        wheel.resume()
+        defer { wheel.cancel() }
+
         var stallCount = 0
-
-        while true {
-            if cancelled { return }
-            postScrollStep()
-            Thread.sleep(forTimeInterval: settleDelay)
-            if cancelled { return }
-
+        Thread.sleep(forTimeInterval: initialDelay + settleDelay)
+        while !cancelled {
+            let stepStarted = ProcessInfo.processInfo.systemUptime
             switch captureStep() {
             case .progressed:
                 stallCount = 0
@@ -134,6 +144,9 @@ final class AutoScroller {
                 }
                 return
             }
+
+            let remaining = stepInterval - (ProcessInfo.processInfo.systemUptime - stepStarted)
+            if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
         }
     }
 
@@ -234,9 +247,10 @@ final class AutoScroller {
             }
             return nil
 
+        case .leftMouseDown, .leftMouseUp, .leftMouseDragged:
+            if controlRect?.contains(event.location) == true { return passthrough }
+            return blockingRect.contains(event.location) ? nil : passthrough
         default:
-            // Mouse clicks / drags: FeishuShot posts no synthetic ones, so anything
-            // inside the capture region is the user's — drop it.
             return blockingRect.contains(event.location) ? nil : passthrough
         }
     }

@@ -639,7 +639,6 @@
 "screenshotQualityCompressed" = "Сжатый";
 "screenshotQualityCompressedHint" = "Сохраняет исходные размеры и применяет локальное PNG сжатие";
 "screenshotQualityCompressingUpload" = "Сжатие перед загрузкой";
-"screenshotQualityCompressingSave" = "Сжатие перед сохранением";
 "screenshotQualityCompressingClipboard" = "Сжатие перед копированием";
 "screenshotCompressionFailed" = "Не удалось сжать изображение";
 
@@ -648,8 +647,6 @@
 "savePathSubtitle" = "Пути по умолчанию для снимков и записей";
 "askSaveLocationLabel" = "Спрашивать путь сохранения";
 "askSaveLocationHint" = "Показывать диалог при сохранении снимка; выключите, чтобы сохранять сразу в путь снимков";
-"autoRevealSavedFilesLabel" = "Показать в Finder";
-"autoRevealSavedFilesHint" = "Выбирать сохранённый снимок или запись в Finder после успешного сохранения";
 "recordingSavePathLabel" = "Путь для записей";
 "recordingSaveFormatSettingLabel" = "Формат записи";
 "recordingSystemAudioLabel" = "Запись системного звука";
@@ -792,3 +789,13 @@
 "wxUpdateButton" = "Обновить";
 "captureOCRDone" = "Готово";
 "captureTranslationHeading" = "Перевести содержимое на";
+
+"welcomeGuideIntro" = "Разрешите запись экрана, чтобы делать снимки через строку меню или сочетание клавиш.";
+"welcomeGuidePermission" = "Откройте Системные настройки и перетащите приложение из маленького окна в список записи экрана и системного аудио. Его также можно добавить кнопкой +. Включите доступ, затем вернитесь сюда и нажмите «Открыть заново».";
+"screenRecordingRestart" = "Открыть заново";
+"screenRecordingRestartFailed" = "Не удалось открыть приложение заново";
+"welcomeGuidePermissionReady" = "Запись экрана разрешена. Можно делать снимки.";
+"welcomeGuideShortcut" = "Нажмите %@ или запустите снимок через значок в строке меню.";
+"welcomeGuideMenu" = "Запустите снимок через значок в строке меню или назначьте сочетание в настройках приложения.";
+"pauseCaptureWhenFeishuRuns" = "Приостановить снимки при запущенном Feishu";
+"welcomeGuideFeishu" = "По умолчанию опция включена. Снимки снова доступны после выхода из Feishu. Опцию можно выключить в настройках.";

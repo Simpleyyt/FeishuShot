@@ -640,7 +640,6 @@
 "screenshotQualityCompressed" = "壓縮";
 "screenshotQualityCompressedHint" = "保留原尺寸，做本地 PNG 壓縮";
 "screenshotQualityCompressingUpload" = "正在壓縮後上傳";
-"screenshotQualityCompressingSave" = "正在壓縮後儲存";
 "screenshotQualityCompressingClipboard" = "正在壓縮後複製";
 "screenshotCompressionFailed" = "圖片壓縮失敗";
 
@@ -649,8 +648,6 @@
 "savePathSubtitle" = "設定截圖和錄製的預設儲存位置";
 "askSaveLocationLabel" = "詢問儲存位置";
 "askSaveLocationHint" = "儲存截圖時彈出對話框選擇位置，關閉後直接儲存到截圖路徑";
-"autoRevealSavedFilesLabel" = "在 Finder 中顯示";
-"autoRevealSavedFilesHint" = "儲存成功後，在 Finder 中選取剛儲存的截圖或錄製";
 "recordingSavePathLabel" = "錄製儲存路徑";
 "recordingSaveFormatSettingLabel" = "錄製格式";
 "recordingSystemAudioLabel" = "錄製系統音訊";
@@ -818,3 +815,13 @@
 "captureMosaicStrength" = "模糊強度";
 "captureMosaicBrushSize" = "畫筆粗細";
 "captureTranslationHeading" = "將內容翻譯為";
+
+"welcomeGuideIntro" = "先完成螢幕錄製授權，再從選單列或用快速鍵擷取畫面。";
+"welcomeGuidePermission" = "點擊「開啟系統設定」，把小視窗中的 App 圖示拖入螢幕與系統音訊錄製清單，也可以點「+」加入。開啟錄製權限後，可以回來點選「重新打開 App」。";
+"screenRecordingRestart" = "重新打開 App";
+"screenRecordingRestartFailed" = "無法重新打開 App";
+"welcomeGuidePermissionReady" = "授權已完成，可以開始擷取畫面。";
+"welcomeGuideShortcut" = "按 %@ 擷取畫面，也可以從選單列圖示開始截圖。";
+"welcomeGuideMenu" = "從選單列圖示選擇「截圖」，也可以在 App 設定裡配置快速鍵。";
+"pauseCaptureWhenFeishuRuns" = "飛書執行時暫停本 App 截圖";
+"welcomeGuideFeishu" = "開關預設開啟。飛書結束後會自動恢復截圖，可在 App 設定關閉此開關。";

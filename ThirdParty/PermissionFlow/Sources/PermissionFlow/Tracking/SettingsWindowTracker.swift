@@ -82,8 +82,10 @@ final class SettingsWindowTracker {
         hasActiveTrackingTarget = true
         missingAppPollCount = 0
 
+        // Wait for Settings to open and display a window before presenting its helper.
+        guard currentFrame != nil || app.isActive else { return }
         updateFrameFromWindowServer(for: app.processIdentifier)
-        guard AXIsProcessTrusted() else { return }
+        guard currentFrame != nil, AXIsProcessTrusted() else { return }
 
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
 

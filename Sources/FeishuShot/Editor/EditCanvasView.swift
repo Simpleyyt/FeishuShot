@@ -244,7 +244,6 @@ class EditCanvasView: NSView {
     /// is painted in `draw(_:)` and never by `drawCommittedAnnotations`, so it
     /// cannot leak into an exported or copied image.
     private var markerPreviewPoint: NSPoint?
-    private var hoveredAnnotationIndex: Int?
     /// Active eraser drag rectangle. Matching annotations are removed as
     /// soon as they intersect the rectangle.
     private var eraserSelection: EraserSelection?
@@ -335,6 +334,10 @@ class EditCanvasView: NSView {
     var selectedAnnotation: Annotation? {
         guard selectedIndexes.count == 1, let idx = selectedIndex, idx < annotations.count else { return nil }
         return annotations[idx]
+    }
+
+    func deselectAnnotations() {
+        selectedIndex = nil
     }
 
     @discardableResult
@@ -471,13 +474,12 @@ class EditCanvasView: NSView {
     /// Small +/- stepper buttons shown under a selected numbered badge.
     private static let numberStepButtonSize: CGFloat = 20
     private static let selectionBoxPad: CGFloat = 6
-    private static let hoverBoxPad: CGFloat = 5
-    private static let hoverColor = NSColor(calibratedRed: 0.0, green: 0.56, blue: 1.0, alpha: 1.0)
     private static let selectionOutlineColor = NSColor(calibratedWhite: 0.36, alpha: 0.9)
 
     private var trackingArea: NSTrackingArea?
 
     var hasPreviewImage: Bool { previewImage != nil }
+    var hasCommittedAnnotations: Bool { !annotations.isEmpty }
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -503,14 +505,9 @@ class EditCanvasView: NSView {
         if hitTestSelectionAction(at: local) != nil {
             return super.hitTest(point)
         }
-        // Empty-canvas click in adjust mode normally falls through to
-        // SelectionView so the user can re-crop. But when there's a
-        // selection or in-progress text edit to dismiss, capture the
-        // click so mouseDown can clear that chrome / commit the field.
-        if hasSelection || activeTextField != nil {
-            if bounds.contains(local) {
-                return super.hitTest(point)
-            }
+        // When the frame is fixed, let blank clicks dismiss annotation controls.
+        if activeTextField != nil || (hasSelection && hostSelectionView?.canMoveSelection != true) {
+            return super.hitTest(point)
         }
         return nil
     }
@@ -1234,7 +1231,6 @@ class EditCanvasView: NSView {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         defer { updateMarkerPreview(at: point) }
-        setHoveredAnnotationIndex(nil)
         let isShiftSelecting = event.modifierFlags
             .intersection(.deviceIndependentFlagsMask)
             .contains(.shift)
@@ -1341,7 +1337,7 @@ class EditCanvasView: NSView {
                 didDrag: false
             )
             captureUndoForPending()
-            NSCursor.closedHand.set()
+            SelectionView.moveSelectionCursor.set()
             return
         }
 
@@ -1409,7 +1405,6 @@ class EditCanvasView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        setHoveredAnnotationIndex(nil)
         // Keep the footprint under the brush tip while painting.
         updateMarkerPreview(at: point)
 
@@ -1784,9 +1779,7 @@ class EditCanvasView: NSView {
 
         shapeRoughSeed = nil
         needsDisplay = true
-        // Keep the stroke's selected color until the pointer moves again.
-        setHoveredAnnotationIndex(nil)
-        refreshCursorAtCurrentLocation(updateHover: false)
+        refreshCursorAtCurrentLocation()
     }
 
     private func makeMosaicRegion(in rect: NSRect) -> MosaicRegion? {
@@ -1851,12 +1844,6 @@ class EditCanvasView: NSView {
         drawActiveTextEditorChrome(in: context)
 
         let selected = validSelectedIndexes
-        if let idx = hoveredAnnotationIndex,
-           annotations.indices.contains(idx),
-           !selected.contains(idx) {
-            drawHoverHighlight(for: annotations[idx], in: context)
-        }
-
         // Selection chrome — drawn on top so it's always reachable.
         if selected.count == 1, let idx = selected.first {
             drawSelectionHandles(for: annotations[idx], in: context)
@@ -2314,7 +2301,6 @@ class EditCanvasView: NSView {
         pendingTextCreate = nil
         emojiPreviewPoint = nil
         markerPreviewPoint = nil
-        hoveredAnnotationIndex = nil
         if eraserSelection?.didDelete != true {
             discardPendingUndo()
         }
@@ -2350,35 +2336,6 @@ class EditCanvasView: NSView {
             }
         }
         return nil
-    }
-
-    private var canShowHoverHighlight: Bool {
-        activeTextField == nil
-            && activeTool != .eraser
-            && dragState == nil
-            && handleDragState == nil
-            && eraserSelection == nil
-            && currentPenPoints == nil
-            && mosaicBrushPoints == nil
-            && currentMarkerPoints == nil
-            && shapeStart == nil
-            && pendingNumberCreate == nil
-            && pendingTextCreate == nil
-    }
-
-    private func setHoveredAnnotationIndex(_ index: Int?) {
-        let resolved = index.flatMap { annotations.indices.contains($0) ? $0 : nil }
-        guard hoveredAnnotationIndex != resolved else { return }
-        hoveredAnnotationIndex = resolved
-        needsDisplay = true
-    }
-
-    private func updateHoverHighlight(at point: NSPoint) {
-        guard canShowHoverHighlight, bounds.contains(point) else {
-            setHoveredAnnotationIndex(nil)
-            return
-        }
-        setHoveredAnnotationIndex(hitTestAnnotation(at: point))
     }
 
     private func updateEraserSelection(to point: NSPoint) {
@@ -2438,6 +2395,14 @@ class EditCanvasView: NSView {
 
     var isTextEditing: Bool {
         activeTextField != nil
+    }
+
+    func finishLabelEditingOnCanvasClick(at point: NSPoint) -> Bool {
+        guard let field = activeTextField, field.isPinnedLabel, !field.frame.contains(point) else { return false }
+        discardPotentialConfirmDoubleClick()
+        field.commit()
+        selectedIndex = nil
+        return true
     }
 
     private func newTextOrigin(forClickAt point: NSPoint, fontSize: CGFloat, fontName: String?) -> NSPoint {
@@ -2850,81 +2815,6 @@ class EditCanvasView: NSView {
             ? magnifier.center.x + gap / 2 + s / 2
             : magnifier.center.x - gap / 2 - s / 2
         return NSRect(x: centerX - s / 2, y: centerY - s / 2, width: s, height: s)
-    }
-
-    private func drawHoverHighlight(for annotation: Annotation, in context: CGContext) {
-        if drawsHoverBody(for: annotation) {
-            context.saveGState()
-            context.setAlpha(0.96)
-            context.setShadow(
-                offset: .zero,
-                blur: 5,
-                color: EditCanvasView.hoverColor.withAlphaComponent(0.45).cgColor
-            )
-            annotation
-                .withColor(EditCanvasView.hoverColor)
-                .drawApplyingTransforms(in: context, bounds: bounds)
-            context.restoreGState()
-        } else {
-            drawHoverFrame(for: annotation, in: context)
-        }
-    }
-
-    private func drawsHoverBody(for annotation: Annotation) -> Bool {
-        switch annotation {
-        case let rect as RectAnnotation:
-            return !rect.filled
-        case let ellipse as EllipseAnnotation:
-            return !ellipse.filled
-        case is PenAnnotation,
-             is MarkerAnnotation,
-             is ArrowAnnotation,
-             is LineAnnotation,
-             is NumberAnnotation,
-             is MagnifierAnnotation:
-            return true
-        default:
-            return false
-        }
-    }
-
-    private func drawHoverFrame(for annotation: Annotation, in context: CGContext) {
-        let box = annotation.boundingRect.insetBy(
-            dx: -EditCanvasView.hoverBoxPad,
-            dy: -EditCanvasView.hoverBoxPad
-        )
-        guard box.width > 0, box.height > 0 else { return }
-
-        let needsRotation = annotation.supportsRotation && annotation.rotation != 0
-        context.saveGState()
-        if needsRotation {
-            let rect = annotation.boundingRect
-            context.translateBy(x: rect.midX, y: rect.midY)
-            context.rotate(by: annotation.rotation)
-            context.translateBy(x: -rect.midX, y: -rect.midY)
-        }
-
-        let cornerRadius = min(7, max(3, min(box.width, box.height) * 0.18))
-        let path = CGPath(
-            roundedRect: box,
-            cornerWidth: cornerRadius,
-            cornerHeight: cornerRadius,
-            transform: nil
-        )
-        context.setFillColor(EditCanvasView.hoverColor.withAlphaComponent(0.10).cgColor)
-        context.addPath(path)
-        context.fillPath()
-        context.setStrokeColor(EditCanvasView.hoverColor.cgColor)
-        context.setLineWidth(3)
-        context.setLineJoin(.round)
-        context.setShadow(
-            offset: .zero,
-            blur: 4,
-            color: EditCanvasView.hoverColor.withAlphaComponent(0.35).cgColor
-        )
-        context.addPath(path)
-        context.strokePath()
-        context.restoreGState()
     }
 
     private func drawSelectionOutline(for annotation: Annotation, in context: CGContext) {
@@ -4004,7 +3894,6 @@ class EditCanvasView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        updateHoverHighlight(at: point)
         updateEmojiPreview(at: point)
         updateMarkerPreview(at: point)
         updateCursor(at: point)
@@ -4012,14 +3901,12 @@ class EditCanvasView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        updateHoverHighlight(at: point)
         updateEmojiPreview(at: point)
         updateMarkerPreview(at: point)
         updateCursor(at: point)
     }
 
     override func mouseExited(with event: NSEvent) {
-        setHoveredAnnotationIndex(nil)
         if emojiPreviewPoint != nil {
             emojiPreviewPoint = nil
             needsDisplay = true
@@ -4172,10 +4059,8 @@ class EditCanvasView: NSView {
             }
             return
         }
-        // Hovering over any draggable mark: open hand so the user knows it
-        // can be picked up regardless of the active tool.
         if hitTestAnnotation(at: point) != nil {
-            NSCursor.openHand.set()
+            SelectionView.moveSelectionCursor.set()
             return
         }
         if activeTool == .emoji, currentEmoji != nil {
@@ -4188,14 +4073,17 @@ class EditCanvasView: NSView {
             EditCanvasView.magnifierCursor.set()
             return
         }
-        if hostSelectionView?.setMoveCursorIfNeeded(at: point, from: self) == true { return }
-        NSCursor.arrow.set()
+        if activeTool != .none {
+            NSCursor.crosshair.set()
+        } else if hostSelectionView?.setMoveCursorIfNeeded(at: point, from: self) != true {
+            NSCursor.arrow.set()
+        }
     }
 
     /// Convert the global mouse location into view coords and refresh the
     /// cursor. Used after operations that change what's draggable (undo,
     /// commit, tool change) so the cursor doesn't lie until the next move.
-    private func refreshCursorAtCurrentLocation(updateHover: Bool = true) {
+    private func refreshCursorAtCurrentLocation() {
         guard let window else {
             updateMarkerPreview(at: nil)
             return
@@ -4204,13 +4092,7 @@ class EditCanvasView: NSView {
         let mouseInWindow = window.convertPoint(fromScreen: mouseInScreen)
         let local = convert(mouseInWindow, from: nil)
         updateMarkerPreview(at: local)
-        guard bounds.contains(local) else {
-            setHoveredAnnotationIndex(nil)
-            return
-        }
-        if updateHover {
-            updateHoverHighlight(at: local)
-        }
+        guard bounds.contains(local) else { return }
         updateCursor(at: local)
     }
 

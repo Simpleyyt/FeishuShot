@@ -639,7 +639,6 @@
 "screenshotQualityCompressed" = "Đã nén";
 "screenshotQualityCompressedHint" = "Giữ nguyên kích thước và nén PNG cục bộ";
 "screenshotQualityCompressingUpload" = "Đang nén trước khi tải lên";
-"screenshotQualityCompressingSave" = "Đang nén trước khi lưu";
 "screenshotQualityCompressingClipboard" = "Đang nén trước khi sao chép";
 "screenshotCompressionFailed" = "Nén ảnh thất bại";
 
@@ -648,8 +647,6 @@
 "savePathSubtitle" = "Vị trí lưu mặc định cho ảnh chụp và bản ghi";
 "askSaveLocationLabel" = "Hỏi vị trí lưu";
 "askSaveLocationHint" = "Hiện hộp thoại khi lưu ảnh chụp; tắt để lưu thẳng vào đường dẫn ảnh chụp";
-"autoRevealSavedFilesLabel" = "Hiển thị trong Finder";
-"autoRevealSavedFilesHint" = "Chọn ảnh chụp hoặc bản ghi đã lưu trong Finder sau khi lưu thành công";
 "recordingSavePathLabel" = "Đường dẫn lưu bản ghi";
 "recordingSaveFormatSettingLabel" = "Định dạng bản ghi";
 "recordingSystemAudioLabel" = "Ghi âm thanh hệ thống";
@@ -792,3 +789,13 @@
 "wxUpdateButton" = "Cập nhật";
 "captureOCRDone" = "Xong";
 "captureTranslationHeading" = "Dịch nội dung sang";
+
+"welcomeGuideIntro" = "Cho phép ghi màn hình để chụp từ thanh menu hoặc bằng phím tắt.";
+"welcomeGuidePermission" = "Mở Cài đặt hệ thống rồi kéo ứng dụng từ cửa sổ nhỏ vào danh sách Ghi màn hình và âm thanh hệ thống. Bạn cũng có thể bấm + để thêm. Sau khi bật quyền truy cập, hãy quay lại đây và bấm Mở lại ứng dụng.";
+"screenRecordingRestart" = "Mở lại ứng dụng";
+"screenRecordingRestartFailed" = "Không thể mở lại ứng dụng";
+"welcomeGuidePermissionReady" = "Đã cho phép ghi màn hình. Bạn có thể bắt đầu chụp.";
+"welcomeGuideShortcut" = "Nhấn %@ hoặc dùng biểu tượng trên thanh menu để chụp.";
+"welcomeGuideMenu" = "Chọn chụp màn hình từ biểu tượng trên thanh menu hoặc đặt phím tắt trong cài đặt ứng dụng.";
+"pauseCaptureWhenFeishuRuns" = "Tạm dừng chụp khi Feishu đang chạy";
+"welcomeGuideFeishu" = "Công tắc được bật mặc định. Tính năng chụp sẽ hoạt động lại khi thoát Feishu. Có thể tắt công tắc trong cài đặt ứng dụng.";

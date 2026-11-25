@@ -1,19 +1,22 @@
 import AppKit
 
 /// Menu bar entry for capture, settings, and quitting FeishuShot.
-final class StatusBarController: NSObject {
+final class StatusBarController: NSObject, NSMenuItemValidation {
     private let statusItem: NSStatusItem
     private let onTakeScreenshot: () -> Void
     private let onTakeFullScreenScreenshot: () -> Void
+    private let onRecordScreen: () -> Void
     private let onOpenSettings: () -> Void
 
     init(
         onTakeScreenshot: @escaping () -> Void,
         onTakeFullScreenScreenshot: @escaping () -> Void,
+        onRecordScreen: @escaping () -> Void,
         onOpenSettings: @escaping () -> Void
     ) {
         self.onTakeScreenshot = onTakeScreenshot
         self.onTakeFullScreenScreenshot = onTakeFullScreenScreenshot
+        self.onRecordScreen = onRecordScreen
         self.onOpenSettings = onOpenSettings
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -55,6 +58,12 @@ final class StatusBarController: NSObject {
         fullScreenItem.image = Self.menuIcon(systemName: "display")
         menu.addItem(fullScreenItem)
 
+        let recordingItem = NSMenuItem(title: CaptureMode.recording.title, action: #selector(recordScreen), keyEquivalent: "")
+        recordingItem.target = self
+        recordingItem.image = Self.menuIcon(systemName: "record.circle")
+        HotkeyManager.applyScreenRecordingToMenuItem(recordingItem)
+        menu.addItem(recordingItem)
+
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(title: L10n.settings, action: #selector(openSettings), keyEquivalent: ",")
@@ -94,8 +103,18 @@ final class StatusBarController: NSObject {
         return image
     }
 
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(takeScreenshot), #selector(takeFullScreenScreenshot), #selector(recordScreen):
+            return !FeishuMonitor.shared.isCapturePaused
+        default:
+            return item.isEnabled
+        }
+    }
+
     @objc private func takeScreenshot() { onTakeScreenshot() }
     @objc private func takeFullScreenScreenshot() { onTakeFullScreenScreenshot() }
+    @objc private func recordScreen() { onRecordScreen() }
     @objc private func openSettings() { onOpenSettings() }
 
     // MARK: - Updates (direct-download build only; the App Store updates the app itself)

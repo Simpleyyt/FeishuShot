@@ -15,6 +15,7 @@ protocol SelectionViewDelegate: AnyObject {
     /// - Parameter windowID: the WindowServer id for clicked-window captures.
     ///   nil for free-drag / resize / preset selections.
     func selectionDidComplete(rect: NSRect, inView view: NSView, isWindowSelection: Bool, windowID: CGWindowID?)
+    func selectionDidReplace(rect: NSRect, inView view: SelectionView)
     func selectionDidChange(rect: NSRect, inView view: NSView)
     func selectionMaskDidDoubleClick(inView view: NSView)
     func selectionDidDoubleClickInsideSelection(inView view: NSView)
@@ -22,6 +23,9 @@ protocol SelectionViewDelegate: AnyObject {
 
 extension SelectionViewDelegate {
     func selectionDidHoverWindow(_ window: DetectedWindow?) {}
+    func selectionDidReplace(rect: NSRect, inView view: SelectionView) {
+        selectionDidComplete(rect: rect, inView: view, isWindowSelection: false, windowID: nil)
+    }
     func selectionDidChange(rect: NSRect, inView view: NSView) {}
     func selectionMaskDidDoubleClick(inView view: NSView) {}
     func selectionDidDoubleClickInsideSelection(inView view: NSView) {}
@@ -46,6 +50,7 @@ class SelectionView: NSView {
     private enum DragAction {
         case none
         case drawNew
+        case replaceSelection
         case move
         case resize(HandlePosition)
     }
@@ -61,6 +66,7 @@ class SelectionView: NSView {
     private var selectionRect: NSRect?
     private var dragStart: NSPoint = .zero
     private var dragOriginalRect: NSRect = .zero
+    private var subviewsHiddenForReplacement: [NSView] = []
 
     // Whether annotation tools are active (pass mouse events through to canvas)
     var annotationToolActive = false {
@@ -69,8 +75,14 @@ class SelectionView: NSView {
         }
     }
 
-    private var canMoveSelection: Bool {
-        state == .selected && selectionInteractionEnabled && !annotationToolActive
+    weak var annotationCanvas: EditCanvasView?
+
+    var canResizeSelection: Bool {
+        state == .selected && selectionInteractionEnabled && annotationCanvas?.hasCommittedAnnotations != true
+    }
+
+    var canMoveSelection: Bool {
+        canResizeSelection && !annotationToolActive
     }
     var hasEditorSelectionChrome = false {
         didSet {
@@ -79,7 +91,13 @@ class SelectionView: NSView {
         }
     }
 
-    // When true, clicking outside selection won't start a new selection
+    var allowsSelectionReplacement = false {
+        didSet {
+            if oldValue != allowsSelectionReplacement { refreshCursorRects() }
+        }
+    }
+
+    // Keeps automatic window discovery and new selections on inactive overlays disabled.
     var selectionLocked = false {
         didSet {
             if selectionLocked != oldValue {
@@ -89,7 +107,20 @@ class SelectionView: NSView {
     }
 
     // Scroll capture mode: update border styling while the controller manages event routing.
-    var scrollCaptureActive = false
+    var scrollCaptureActive = false {
+        didSet {
+            guard scrollCaptureActive != oldValue else { return }
+            if scrollCaptureActive {
+                previousWindowShadow = window?.hasShadow
+                window?.hasShadow = false
+            } else {
+                if let previousWindowShadow { window?.hasShadow = previousWindowShadow }
+                previousWindowShadow = nil
+            }
+            needsDisplay = true
+        }
+    }
+    private var previousWindowShadow: Bool?
     var showsModeSelectionChrome = false {
         didSet { needsDisplay = true }
     }
@@ -106,6 +137,10 @@ class SelectionView: NSView {
     var selectionInteractionEnabled = true {
         didSet {
             if selectionInteractionEnabled != oldValue {
+                if !selectionInteractionEnabled, case .replaceSelection = dragAction {
+                    restoreSelectionAfterReplacement()
+                    dragAction = .none
+                }
                 refreshCursorRects()
                 needsDisplay = true
             }
@@ -187,6 +222,7 @@ class SelectionView: NSView {
     /// (e.g. `SelectionChromeOverlay`) rather than the SelectionView's own
     /// mouse handling. Mirrors `mouseDragged`'s `.resize` branch.
     func resizeByExternalDrag(handle: HandlePosition, originalRect: NSRect, currentPoint: NSPoint) {
+        guard canResizeSelection else { return }
         let newRect = SelectionView.resizedRect(
             from: originalRect,
             handle: handle,
@@ -202,6 +238,7 @@ class SelectionView: NSView {
 
     /// Mirror of `mouseUp`'s `.resize` finalize.
     func finalizeExternalResize() {
+        guard canResizeSelection else { return }
         if let rect = selectionRect {
             delegate?.selectionDidComplete(rect: rect, inView: self, isWindowSelection: false, windowID: nil)
         }
@@ -217,8 +254,8 @@ class SelectionView: NSView {
     override func resetCursorRects() {
         super.resetCursorRects()
         if state == .idle, !selectionLocked {
-            addCursorRect(bounds, cursor: .crosshair)
-        } else if state == .selected, selectionInteractionEnabled, let rect = selectionRect {
+            addCursorRect(bounds, cursor: Self.selectionCrosshairCursor)
+        } else if canResizeSelection, let rect = selectionRect {
             // The recording controls and their pop-up can cover both the selection and its handles.
             // Let the mouse tracking code choose the cursor by hit-testing the topmost view.
             guard !recordingSelection else { return }
@@ -257,10 +294,7 @@ class SelectionView: NSView {
     /// must preserve this cursor instead of replacing it with their own.
     @discardableResult
     func setResizeCursorIfNeeded(at point: NSPoint, from sourceView: NSView) -> Bool {
-        guard state == .selected,
-              selectionInteractionEnabled,
-              let rect = selectionRect
-        else { return false }
+        guard canResizeSelection, let rect = selectionRect else { return false }
 
         let localPoint = convert(point, from: sourceView)
         guard let handle = hitTestHandle(point: localPoint, rect: rect) else {
@@ -329,8 +363,9 @@ class SelectionView: NSView {
                 delegate?.selectionDidStart(reason: .existingSelectionAdjustment)
                 return
             }
-            // Check inside selection for move
-            if rect.contains(point) {
+            // A drag starting on a locked border does not start a replacement.
+            let interior = canResizeSelection ? rect : rect.insetBy(dx: -borderWidth, dy: -borderWidth)
+            if interior.contains(point) {
                 guard canMoveSelection else { return }
                 dragAction = .move
                 dragStart = point
@@ -339,9 +374,12 @@ class SelectionView: NSView {
                 delegate?.selectionDidStart(reason: .existingSelectionAdjustment)
                 return
             }
-            // Click outside selection — if locked (editor active), ignore
+            guard !annotationToolActive else { return }
             if selectionLocked {
-                dragAction = .none
+                guard allowsSelectionReplacement else { return }
+                dragAction = .replaceSelection
+                dragOriginalRect = rect
+                selectionOrigin = point
                 return
             }
         }
@@ -379,8 +417,20 @@ class SelectionView: NSView {
         let point = convert(event.locationInWindow, from: nil)
 
         switch dragAction {
+        case .replaceSelection:
+            Self.selectionCrosshairCursor.set()
+            let rect = SelectionView.dragRect(from: selectionOrigin, to: point, aspectRatio: aspectRatio, bounds: bounds)
+            if state != .drawing {
+                guard rect.width >= 5, rect.height >= 5 else { return }
+                subviewsHiddenForReplacement = subviews.filter { !$0.isHidden }
+                subviewsHiddenForReplacement.forEach { $0.isHidden = true }
+                state = .drawing
+            }
+            selectionRect = rect
+            needsDisplay = true
+
         case .drawNew:
-            NSCursor.crosshair.set()
+            Self.selectionCrosshairCursor.set()
             // If still within click threshold, keep the pending window rect alive
             if pendingWindowRect != nil {
                 let dx = abs(point.x - dragStart.x)
@@ -412,6 +462,7 @@ class SelectionView: NSView {
             needsDisplay = true
 
         case .resize(let handle):
+            guard canResizeSelection else { return }
             SelectionView.setCursorForHandle(handle)
             let newRect = SelectionView.resizedRect(
                 from: dragOriginalRect,
@@ -479,6 +530,15 @@ class SelectionView: NSView {
             delegate?.selectionDidComplete(rect: rect, inView: self, isWindowSelection: false, windowID: nil)
             needsDisplay = true
 
+        case .replaceSelection:
+            let rect = SelectionView.dragRect(from: selectionOrigin, to: point, aspectRatio: aspectRatio, bounds: bounds)
+            restoreSelectionAfterReplacement()
+            if rect.width >= 5, rect.height >= 5 {
+                selectionRect = rect
+                delegate?.selectionDidReplace(rect: rect, inView: self)
+            }
+            needsDisplay = true
+
         case .move, .resize:
             if let rect = selectionRect {
                 delegate?.selectionDidComplete(rect: rect, inView: self, isWindowSelection: false, windowID: nil)
@@ -488,6 +548,13 @@ class SelectionView: NSView {
         case .none:
             break
         }
+    }
+
+    private func restoreSelectionAfterReplacement() {
+        subviewsHiddenForReplacement.forEach { $0.isHidden = false }
+        subviewsHiddenForReplacement.removeAll()
+        selectionRect = dragOriginalRect
+        state = .selected
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -502,7 +569,7 @@ class SelectionView: NSView {
             if !NSApp.isActive {
                 NSApp.activate(ignoringOtherApps: true)
             }
-            NSCursor.crosshair.set()
+            Self.selectionCrosshairCursor.set()
             updateWindowHover(with: event)
         } else {
             updateCursor(at: point)
@@ -523,7 +590,8 @@ class SelectionView: NSView {
         updateCursor(at: convert(event.locationInWindow, from: nil))
     }
 
-    private func updateCursor(at point: NSPoint) {
+    func updateCursor(at point: NSPoint) {
+        guard bounds.contains(point) else { return }
         guard selectionInteractionEnabled else {
             NSCursor.arrow.set()
             return
@@ -539,10 +607,9 @@ class SelectionView: NSView {
         }
         // The selection's tracking area also covers the canvas and toolbars.
         if state == .selected, hitTest(convert(point, to: superview)) !== self { return }
-        if state == .idle, !selectionLocked {
-            NSCursor.crosshair.set()
-        } else if state == .drawing {
-            NSCursor.crosshair.set()
+        if state == .drawing || (state == .idle && !selectionLocked) ||
+            (state == .selected && selectionRect?.contains(point) == false && (!selectionLocked || allowsSelectionReplacement)) {
+            Self.selectionCrosshairCursor.set()
         } else {
             NSCursor.arrow.set()
         }
@@ -655,37 +722,21 @@ class SelectionView: NSView {
         }
 
         // Dark overlay with cutout (even-odd fill preserves snapshot underneath).
-        // During scroll capture, enlarge the cutout by 0.5pt so anti-aliasing
-        // at the cutout edge falls outside the captured rect instead of
-        // darkening its first pixel — otherwise every frame's bottom edge
-        // leaves a gray line at each stitch seam.
         let path = CGMutablePath()
         path.addRect(bounds)
-        let cutoutRect = scrollCaptureActive ? rect.insetBy(dx: -0.5, dy: -0.5) : rect
-        path.addRect(cutoutRect)
-        context.setFillColor(NSColor.black.withAlphaComponent(dimmingOverlayAlpha).cgColor)
+        path.addRect(rect)
+        let overlayAlpha = scrollCaptureActive ? 0.47 : dimmingOverlayAlpha
+        context.setFillColor(NSColor.black.withAlphaComponent(overlayAlpha).cgColor)
         context.addPath(path)
         context.fillPath(using: .evenOdd)
 
-        // Leave scroll-capture borders outside the captured image.
-        if scrollCaptureActive {
-            // ScreenCaptureKit sees the overlay panel, so any stroke pixels
-            // inside `rect` bleed into every captured frame and produce thin
-            // red lines at the left/right edges and at each stitch seam.
-            // Inset enough that the stroke (and its anti-aliased fringe) sits
-            // entirely outside the captured rect.
-            let strokeWidth: CGFloat = borderWidth + 1
-            let outerInset = -(strokeWidth / 2 + 1)
-            context.setStrokeColor(selectionOutlineBlue.cgColor)
-            context.setLineWidth(strokeWidth)
-            context.stroke(rect.insetBy(dx: outerInset, dy: outerInset))
-        } else if !hasEditorSelectionChrome {
+        if state == .drawing || scrollCaptureActive || !hasEditorSelectionChrome {
             context.setStrokeColor((recordingSelection ? recordingSelectionColor : selectionOutlineBlue).cgColor)
             context.setLineWidth(borderWidth)
             context.stroke(rect)
         }
 
-        if state == .selected && selectionInteractionEnabled && !hasEditorSelectionChrome {
+        if canResizeSelection && !hasEditorSelectionChrome {
             // Draw 8 control handles
             drawHandles(context: context, rect: rect)
             // Draw size label
@@ -804,7 +855,7 @@ class SelectionView: NSView {
     }
 
     private func hitTestHandle(point: NSPoint, rect: NSRect) -> HandlePosition? {
-        guard !hasEditorSelectionChrome else { return nil }
+        guard canResizeSelection, !hasEditorSelectionChrome else { return nil }
         return SelectionView.hitTestHandle(point: point, rect: rect, hitSize: handleHitSize)
     }
 
@@ -1074,7 +1125,34 @@ class SelectionView: NSView {
 
     // MARK: - Cursor
 
-    private static let moveSelectionCursor: NSCursor = {
+    static let selectionCrosshairCursor: NSCursor = {
+        let image = selectionCrosshairImage(ringRadius: 6)
+        return NSCursor(image: image, hotSpot: NSPoint(x: image.size.width / 2, y: image.size.height / 2))
+    }()
+
+    private static func selectionCrosshairImage(ringRadius: CGFloat) -> NSImage {
+        let size = NSSize(width: 29, height: 29)
+        let center = NSPoint(x: size.width / 2, y: size.height / 2)
+        return NSImage(size: size, flipped: false) { _ in
+            let path = NSBezierPath(ovalIn: NSRect(x: center.x - ringRadius, y: center.y - ringRadius,
+                                                  width: 2 * ringRadius, height: 2 * ringRadius))
+            let armLength: CGFloat = 12.5
+            path.move(to: NSPoint(x: center.x - armLength, y: center.y))
+            path.line(to: NSPoint(x: center.x + armLength, y: center.y))
+            path.move(to: NSPoint(x: center.x, y: center.y - armLength))
+            path.line(to: NSPoint(x: center.x, y: center.y + armLength))
+            path.lineCapStyle = .round
+            path.lineWidth = 3
+            NSColor.white.setStroke()
+            path.stroke()
+            path.lineWidth = 1
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+    }
+
+    static let moveSelectionCursor: NSCursor = {
         let size = NSSize(width: 22, height: 22)
         let image = NSImage(size: size, flipped: false) { _ in
             let points: [(CGFloat, CGFloat)] = [

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>FeishuShot</string>
+	<string>飞书截图助手</string>
 	<key>CFBundleExecutable</key>
 	<string>FeishuShot</string>
 	<key>CFBundleIconFile</key>
@@ -26,7 +26,7 @@
 		<string>vi</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>FeishuShot</string>
+	<string>飞书截图助手</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

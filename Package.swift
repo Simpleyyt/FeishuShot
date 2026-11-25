@@ -19,9 +19,7 @@ let package = Package(
             name: "PermissionFlow",
             dependencies: ["SystemSettingsKit"],
             path: "ThirdParty/PermissionFlow/Sources/PermissionFlow",
-            resources: [
-                .process("Resources")
-            ]
+            resources: [.process("Resources")]
         ),
         .executableTarget(
             name: "FeishuShot",

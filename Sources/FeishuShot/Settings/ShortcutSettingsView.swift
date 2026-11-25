@@ -294,11 +294,12 @@ private final class ShortcutRowView: NSStackView {
 
 /// Reads and writes the HotkeyManager slots through UserDefaults, then asks
 /// AppDelegate to re-register whatever is now bound.
-private enum ShortcutStore {
+enum ShortcutStore {
 
     static func current(for slot: HotkeyManager.HotkeySlot) -> (keyCode: UInt32, modifiers: UInt32)? {
         switch slot {
         case .screenshot: return HotkeyManager.shared.currentHotkey()
+        case .screenRecording: return HotkeyManager.shared.currentScreenRecordingHotkey()
         case .quickPin: return HotkeyManager.shared.currentQuickPinHotkey()
         case .fullScreenScreenshot: return HotkeyManager.shared.currentFullScreenScreenshotHotkey()
         case .clipboard: return HotkeyManager.shared.currentClipboardHotkey()
@@ -309,6 +310,7 @@ private enum ShortcutStore {
     static func hasCustom(_ slot: HotkeyManager.HotkeySlot) -> Bool {
         switch slot {
         case .screenshot: return Defaults.hasCustomScreenshotHotkey
+        case .screenRecording: return Defaults.screenRecordingHotkey != nil
         case .quickPin: return Defaults.hasCustomQuickPinHotkey
         case .fullScreenScreenshot: return Defaults.hasCustomFullScreenScreenshotHotkey
         case .clipboard: return Defaults.hasCustomClipboardHotkey
@@ -321,6 +323,8 @@ private enum ShortcutStore {
         case .screenshot:
             Defaults.screenshotHotkeyKeyCode = Int(keyCode)
             Defaults.screenshotHotkeyModifiers = Int(modifiers)
+        case .screenRecording:
+            Defaults.screenRecordingHotkey = (keyCode, modifiers)
         case .quickPin:
             Defaults.quickPinHotkeyKeyCode = Int(keyCode)
             Defaults.quickPinHotkeyModifiers = Int(modifiers)
@@ -340,6 +344,7 @@ private enum ShortcutStore {
     static func clear(_ slot: HotkeyManager.HotkeySlot) {
         switch slot {
         case .screenshot: Defaults.clearScreenshotHotkey()
+        case .screenRecording: Defaults.screenRecordingHotkey = nil
         case .quickPin: Defaults.clearQuickPinHotkey()
         case .fullScreenScreenshot: Defaults.clearFullScreenScreenshotHotkey()
         case .clipboard: Defaults.clearClipboardHotkey()

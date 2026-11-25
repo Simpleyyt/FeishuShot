@@ -12,9 +12,9 @@ extension Defaults {
         set { defaults.set(newValue, forKey: "telemetryEnabled") }
     }
 
-    static var onboardingCompleted: Bool {
-        get { defaults.bool(forKey: "onboardingCompleted") }
-        set { defaults.set(newValue, forKey: "onboardingCompleted") }
+    static var welcomeGuideCompleted: Bool {
+        get { defaults.bool(forKey: "welcomeGuideCompleted") }
+        set { defaults.set(newValue, forKey: "welcomeGuideCompleted") }
     }
 
     /// Random id created on first launch; not derived from hardware, account or any file.

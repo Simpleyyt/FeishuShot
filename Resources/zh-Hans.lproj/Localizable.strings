@@ -39,7 +39,7 @@
 "shortcutHeader" = "截图";
 "shortcutHint" = "默认双击 ⌘ 触发；自定义后双击 ⌘ 失效，可点恢复回到默认";
 "shortcutDefaultDisplay" = "双击 ⌘";
-"shortcutSet" = "录制";
+"shortcutSet" = "更改";
 "shortcutCancel" = "取消";
 "shortcutWaiting" = "等待按键";
 "shortcutNeedsModifierTitle" = "快捷键需要修饰键";
@@ -640,7 +640,6 @@
 "screenshotQualityCompressed" = "压缩";
 "screenshotQualityCompressedHint" = "保留原尺寸，做本地 PNG 压缩";
 "screenshotQualityCompressingUpload" = "正在压缩后上传";
-"screenshotQualityCompressingSave" = "正在压缩后保存";
 "screenshotQualityCompressingClipboard" = "正在压缩后复制";
 "screenshotCompressionFailed" = "图片压缩失败";
 
@@ -649,8 +648,6 @@
 "savePathSubtitle" = "配置截图和录制的默认保存位置";
 "askSaveLocationLabel" = "询问保存位置";
 "askSaveLocationHint" = "保存截图时弹出对话框选择位置，关闭后直接保存到截图路径";
-"autoRevealSavedFilesLabel" = "在 Finder 中显示";
-"autoRevealSavedFilesHint" = "保存成功后，在 Finder 中选中刚保存的截图或录制";
 "recordingSavePathLabel" = "录制保存路径";
 "recordingSaveFormatSettingLabel" = "录制格式";
 "recordingSystemAudioLabel" = "录制系统音频";
@@ -822,3 +819,13 @@
 
 "captureMosaicStrength" = "模糊强度";
 "captureMosaicBrushSize" = "画笔粗细";
+
+"welcomeGuideIntro" = "先完成屏幕录制授权，再从菜单栏或用快捷键截图。";
+"welcomeGuidePermission" = "点击「打开系统设置」，把小窗里的应用图标拖入屏幕与系统音频录制列表。也可以点「+」添加。打开录屏权限后，可以回来点「重新打开应用」。";
+"screenRecordingRestart" = "重新打开应用";
+"screenRecordingRestartFailed" = "无法重新打开应用";
+"welcomeGuidePermissionReady" = "授权已完成，可以开始截图。";
+"welcomeGuideShortcut" = "按 %@ 截图，也可以从菜单栏图标发起截图。";
+"welcomeGuideMenu" = "从菜单栏图标选择「截图」，也可以在应用设置里配置快捷键。";
+"pauseCaptureWhenFeishuRuns" = "飞书运行时暂停本应用截图";
+"welcomeGuideFeishu" = "开关默认开启。飞书退出后自动恢复截图，可在应用设置里关闭此开关。";

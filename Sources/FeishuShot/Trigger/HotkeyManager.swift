@@ -8,15 +8,18 @@ final class HotkeyManager {
     private(set) var isRecording: Bool = false
 
     private var hotKeyRef: EventHotKeyRef?
+    private var screenRecordingHotKeyRef: EventHotKeyRef?
     private var quickPinHotKeyRef: EventHotKeyRef?
     private var fullScreenScreenshotHotKeyRef: EventHotKeyRef?
     private var callback: ((CaptureTriggerContext) -> Void)?
+    private var screenRecordingCallback: ((CaptureTriggerContext) -> Void)?
     private var quickPinCallback: (() -> Void)?
     private var fullScreenScreenshotCallback: (() -> Void)?
     private var eventHandlerRef: EventHandlerRef?
 
     private static let regularHotKeySignature: OSType = OSType(0x4341_5043) // 'CAPC'
     private static let regularHotKeyID: UInt32 = 1
+    private static let screenRecordingHotKeyID: UInt32 = 2
     private static let fullScreenScreenshotHotKeyID: UInt32 = 11
     private static let quickPinHotKeyID: UInt32 = 18
 
@@ -24,6 +27,7 @@ final class HotkeyManager {
 
     deinit {
         unregister()
+        unregisterScreenRecording()
         unregisterQuickPin()
         unregisterFullScreenScreenshot()
         if let handler = eventHandlerRef {
@@ -40,18 +44,29 @@ final class HotkeyManager {
         self.callback = callback
         unregister()
 
-        guard let (keyCode, modifiers) = currentHotkey() else { return }
+        hotKeyRef = register(currentHotkey(), id: Self.regularHotKeyID)
+    }
 
+    func registerScreenRecording(callback: @escaping (CaptureTriggerContext) -> Void) {
+        screenRecordingCallback = callback
+        unregisterScreenRecording()
+        screenRecordingHotKeyRef = register(currentScreenRecordingHotkey(), id: Self.screenRecordingHotKeyID)
+    }
+
+    func unregisterScreenRecording() {
+        if let ref = screenRecordingHotKeyRef {
+            UnregisterEventHotKey(ref)
+            screenRecordingHotKeyRef = nil
+        }
+    }
+
+    private func register(_ shortcut: (keyCode: UInt32, modifiers: UInt32)?, id: UInt32) -> EventHotKeyRef? {
+        guard let (keyCode, modifiers) = shortcut else { return nil }
         installEventHandlerIfNeeded()
         var ref: EventHotKeyRef?
-        let id = EventHotKeyID(signature: Self.regularHotKeySignature, id: Self.regularHotKeyID)
-        let status = RegisterEventHotKey(
-            keyCode, modifiers, id,
-            GetApplicationEventTarget(), 0, &ref
-        )
-        if status == noErr, let ref = ref {
-            hotKeyRef = ref
-        }
+        let eventID = EventHotKeyID(signature: Self.regularHotKeySignature, id: id)
+        let status = RegisterEventHotKey(keyCode, modifiers, eventID, GetApplicationEventTarget(), 0, &ref)
+        return status == noErr ? ref : nil
     }
 
     func unregister() {
@@ -120,6 +135,7 @@ final class HotkeyManager {
     func beginRecording() {
         isRecording = true
         unregister()
+        unregisterScreenRecording()
         unregisterQuickPin()
         unregisterFullScreenScreenshot()
         NotificationCenter.default.post(name: .hotkeyDidChange, object: nil)
@@ -135,6 +151,25 @@ final class HotkeyManager {
 
     /// The default shortcut, same muscle memory as Feishu's screenshot: ⇧⌘A.
     static let defaultHotkey: (keyCode: UInt32, modifiers: UInt32) = (UInt32(kVK_ANSI_A), UInt32(cmdKey | shiftKey))
+    static let defaultScreenRecordingHotkey: (keyCode: UInt32, modifiers: UInt32) =
+        (UInt32(kVK_ANSI_R), UInt32(cmdKey | shiftKey))
+
+    private var configuredScreenRecordingHotkey: (keyCode: UInt32, modifiers: UInt32) {
+        guard let custom = Defaults.screenRecordingHotkey,
+              custom.modifiers != 0 || Self.isFunctionKey(custom.keyCode) else {
+            return Self.defaultScreenRecordingHotkey
+        }
+        return custom
+    }
+
+    func currentScreenRecordingHotkey() -> (keyCode: UInt32, modifiers: UInt32)? {
+        let recording = configuredScreenRecordingHotkey
+        if let screenshot = currentHotkey(),
+           screenshot.keyCode == recording.keyCode, screenshot.modifiers == recording.modifiers {
+            return nil
+        }
+        return recording
+    }
 
     /// Returns (keyCode, carbonModifiers) for the screenshot hotkey: the saved one, or the default.
     func currentHotkey() -> (keyCode: UInt32, modifiers: UInt32)? {
@@ -246,6 +281,7 @@ final class HotkeyManager {
     /// A user-configurable hotkey slot in Settings.
     enum HotkeySlot {
         case screenshot
+        case screenRecording
         case quickPin
         case fullScreenScreenshot
         case clipboard
@@ -257,6 +293,10 @@ final class HotkeyManager {
     func hotkeyConflictMessage(forKeyCode keyCode: UInt32,
                                modifiers: UInt32,
                                assigningTo slot: HotkeySlot? = nil) -> String? {
+        let recording = configuredScreenRecordingHotkey
+        if slot != .screenRecording, keyCode == recording.keyCode, modifiers == recording.modifiers {
+            return L10n.shortcutConflictRecord
+        }
         if slot != .screenshot, let (kc, m) = currentHotkey(), kc == keyCode, m == modifiers {
             return L10n.shortcutConflictScreenshot
         }
@@ -303,8 +343,9 @@ final class HotkeyManager {
                 )
                 guard status == noErr else { return OSStatus(eventNotHandledErr) }
 
-                if hkID.id == HotkeyManager.regularHotKeyID {
-                    guard let callback = mgr.callback else { return noErr }
+                if hkID.id == HotkeyManager.regularHotKeyID || hkID.id == HotkeyManager.screenRecordingHotKeyID {
+                    let handler = hkID.id == HotkeyManager.regularHotKeyID ? mgr.callback : mgr.screenRecordingCallback
+                    guard let handler else { return noErr }
                     let context = CaptureTriggerContext(
                         source: .keyboardShortcut,
                         eventUptime: GetEventTime(eventRef)
@@ -312,7 +353,7 @@ final class HotkeyManager {
                     context.mark(.carbonEventReceived)
                     MainRunLoopScheduler.perform {
                         context.mark(.mainRunLoopCallback)
-                        callback(context)
+                        handler(context)
                     }
                     return noErr
                 }
@@ -380,6 +421,11 @@ final class HotkeyManager {
         }
 
         apply(keyCode: kc, modifiers: mods, to: item)
+    }
+
+    static func applyScreenRecordingToMenuItem(_ item: NSMenuItem) {
+        guard let (keyCode, modifiers) = shared.currentScreenRecordingHotkey() else { return }
+        apply(keyCode: keyCode, modifiers: modifiers, to: item)
     }
 
     static func applyFullScreenScreenshotToMenuItem(_ item: NSMenuItem) {

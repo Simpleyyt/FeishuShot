@@ -639,7 +639,6 @@
 "screenshotQualityCompressed" = "Compressé";
 "screenshotQualityCompressedHint" = "Conserve les dimensions et applique une compression PNG locale";
 "screenshotQualityCompressingUpload" = "Compression avant l'envoi";
-"screenshotQualityCompressingSave" = "Compression avant l'enregistrement";
 "screenshotQualityCompressingClipboard" = "Compression avant la copie";
 "screenshotCompressionFailed" = "Échec de la compression de l'image";
 
@@ -648,8 +647,6 @@
 "savePathSubtitle" = "Emplacements par défaut des captures et enregistrements";
 "askSaveLocationLabel" = "Demander l'emplacement";
 "askSaveLocationHint" = "Afficher une boîte de dialogue pour les captures ; désactiver pour enregistrer directement";
-"autoRevealSavedFilesLabel" = "Afficher dans le Finder";
-"autoRevealSavedFilesHint" = "Sélectionner la capture ou l'enregistrement sauvegardé dans Finder après un enregistrement réussi";
 "recordingSavePathLabel" = "Chemin d'enregistrement";
 "recordingSaveFormatSettingLabel" = "Format d'enregistrement";
 "recordingSystemAudioLabel" = "Enregistrer l'audio système";
@@ -792,3 +789,13 @@
 "wxUpdateButton" = "Mettre à jour";
 "captureOCRDone" = "Terminé";
 "captureTranslationHeading" = "Traduire le contenu en";
+
+"welcomeGuideIntro" = "Autorisez l’enregistrement de l’écran pour capturer depuis la barre des menus ou avec un raccourci.";
+"welcomeGuidePermission" = "Ouvrez Réglages Système, puis glissez l’app de la petite fenêtre vers la liste d’enregistrement de l’écran et de l’audio système. Vous pouvez aussi l’ajouter avec +. Après avoir accordé l’accès, revenez ici et cliquez sur Rouvrir l’app.";
+"screenRecordingRestart" = "Rouvrir l’app";
+"screenRecordingRestartFailed" = "Impossible de rouvrir l’app";
+"welcomeGuidePermissionReady" = "L’enregistrement de l’écran est autorisé. Vous pouvez commencer à capturer.";
+"welcomeGuideShortcut" = "Appuyez sur %@ ou passez par l’icône dans la barre des menus pour capturer.";
+"welcomeGuideMenu" = "Lancez une capture depuis l’icône dans la barre des menus ou configurez un raccourci dans les réglages de l’app.";
+"pauseCaptureWhenFeishuRuns" = "Suspendre les captures pendant que Feishu est ouvert";
+"welcomeGuideFeishu" = "Cette option est activée par défaut. Les captures reprennent à la fermeture de Feishu. Désactivez-la dans les réglages.";

@@ -1,50 +1,111 @@
 #!/usr/bin/env swift
-// 用法: swift make_icon.swift <SF Symbol 名> <#RRGGBB> <输出.icns>
-// 用 product.json 里的 iconSymbol/iconColor 自动生成一个统一风格的 macOS 图标（渐变圆角方块 + 白色符号）。
 import AppKit
+import ImageIO
 
 let args = CommandLine.arguments
-guard args.count == 4 else { print("usage: make_icon.swift <symbol> <#RRGGBB> <out.icns>"); exit(2) }
-let symbol = args[1], hex = args[2], out = args[3]
-
-func color(_ hex: String) -> NSColor {
-    var h = hex; if h.hasPrefix("#") { h.removeFirst() }
-    let v = UInt32(h, radix: 16) ?? 0x34C759
-    return NSColor(srgbRed: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+guard (3...4).contains(args.count) else {
+    print("usage: make_icon.swift <Feishu app.icns> <output.icns> [preview.png]")
+    exit(2)
 }
 
-func render(_ px: Int) -> Data {
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
-                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    let s = CGFloat(px)
-    let inset = s * 0.098                       // macOS 图标网格留白
-    let rect = NSRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
-    let path = NSBezierPath(roundedRect: rect, xRadius: rect.width * 0.2237, yRadius: rect.width * 0.2237)
-    let base = color(hex)
-    // 背景与系统「信息」图标一致：自上而下的绿色渐变（取自 Messages.app 图标像素）。
-    let top = hex == "messages" ? color("#61F082") : (base.blended(withFraction: 0.25, of: .white) ?? base)
-    let bottom = hex == "messages" ? color("#00C73E") : (base.blended(withFraction: 0.25, of: .black) ?? base)
-    NSGradient(starting: top, ending: bottom)!.draw(in: path, angle: -90)
-    let cfg = NSImage.SymbolConfiguration(pointSize: s * 0.46, weight: .medium)
-        .applying(.init(paletteColors: [.white]))
-    if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) {
-        let sz = img.size
-        img.draw(in: NSRect(x: (s - sz.width) / 2, y: (s - sz.height) / 2, width: sz.width, height: sz.height))
+let source = URL(fileURLWithPath: args[1])
+guard let representations = CGImageSourceCreateWithURL(source as CFURL, nil),
+      let image = (0..<CGImageSourceGetCount(representations))
+        .compactMap({ CGImageSourceCreateImageAtIndex(representations, $0, nil) })
+        .max(by: { $0.width < $1.width }),
+      let mark = image.cropping(to: CGRect(
+        x: CGFloat(image.width) * 0.184, y: CGFloat(image.height) * 0.238,
+        width: CGFloat(image.width) * 0.659, height: CGFloat(image.height) * 0.528
+      ).integral) else {
+    print("Could not read the bird mark from the Feishu icon.")
+    exit(1)
+}
+
+let space = CGColorSpace(name: CGColorSpace.sRGB)!
+func color(_ hex: UInt32, alpha: CGFloat = 1) -> CGColor {
+    CGColor(srgbRed: CGFloat((hex >> 16) & 255) / 255,
+            green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+}
+
+func render(_ pixels: Int) -> Data {
+    let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8,
+                            bytesPerRow: 0, space: space,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let scale = CGFloat(pixels) / 1024
+    context.scaleBy(x: scale, y: scale)
+    context.interpolationQuality = .high
+
+    let tile = CGRect(x: 99, y: 100, width: 826, height: 826)
+    let roundedTile = CGPath(roundedRect: tile, cornerWidth: 190, cornerHeight: 190, transform: nil)
+    context.saveGState()
+    context.setShadow(offset: CGSize(width: 0, height: -21), blur: 35, color: color(0x163359, alpha: 0.24))
+    context.setFillColor(color(0xF1F7FF))
+    context.addPath(roundedTile)
+    context.fillPath()
+    context.restoreGState()
+
+    context.saveGState()
+    context.addPath(roundedTile)
+    context.clip()
+    let background = CGGradient(colorsSpace: space, colors: [
+        color(0xFFFFFF), color(0xF7FBFF), color(0xD6E9FF),
+    ] as CFArray, locations: [0, 0.42, 1])!
+    context.drawLinearGradient(background, start: CGPoint(x: 285, y: 900),
+                               end: CGPoint(x: 735, y: 100),
+                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    context.setBlendMode(.multiply)
+    let markWidth: CGFloat = 467
+    let markHeight = markWidth * CGFloat(mark.height) / CGFloat(mark.width)
+    context.draw(mark, in: CGRect(x: 512 - markWidth / 2, y: 525 - markHeight / 2,
+                                  width: markWidth, height: markHeight))
+    context.restoreGState()
+
+    context.addPath(roundedTile)
+    context.setStrokeColor(color(0x8BB0E8, alpha: 0.65))
+    context.setLineWidth(3)
+    context.strokePath()
+
+    let corner = CGMutablePath()
+    corner.move(to: CGPoint(x: 344, y: 763))
+    corner.addArc(tangent1End: CGPoint(x: 238, y: 763),
+                  tangent2End: CGPoint(x: 238, y: 657), radius: 24)
+    corner.addLine(to: CGPoint(x: 238, y: 657))
+
+    context.setLineCap(.round)
+    context.setLineWidth(pixels <= 64 ? 34 : 25)
+    for sx: CGFloat in [-1, 1] {
+        for sy: CGFloat in [-1, 1] {
+            context.saveGState()
+            context.translateBy(x: sx == -1 ? 1024 : 0, y: sy == -1 ? 1024 : 0)
+            context.scaleBy(x: sx, y: sy)
+            context.setStrokeColor(color(sy == 1 ? 0x244B91 : 0x315DB1))
+            context.addPath(corner)
+            context.strokePath()
+            context.restoreGState()
+        }
     }
-    NSGraphicsContext.restoreGraphicsState()
-    return rep.representation(using: .png, properties: [:])!
+
+    return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
 }
 
-let iconset = NSTemporaryDirectory() + "mx-\(UUID().uuidString).iconset"
-try FileManager.default.createDirectory(atPath: iconset, withIntermediateDirectories: true)
-for (name, px) in [("16x16", 16), ("16x16@2x", 32), ("32x32", 32), ("32x32@2x", 64), ("128x128", 128), ("128x128@2x", 256),
-                   ("256x256", 256), ("256x256@2x", 512), ("512x512", 512), ("512x512@2x", 1024)] {
-    try render(px).write(to: URL(fileURLWithPath: "\(iconset)/icon_\(name).png"))
+let files = FileManager.default
+let iconset = files.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).iconset", isDirectory: true)
+try files.createDirectory(at: iconset, withIntermediateDirectories: true)
+func writeIcon() throws -> Int32 {
+    defer { try? files.removeItem(at: iconset) }
+    for size in [16, 32, 128, 256, 512] {
+        try render(size).write(to: iconset.appendingPathComponent("icon_\(size)x\(size).png"))
+        try render(size * 2).write(to: iconset.appendingPathComponent("icon_\(size)x\(size)@2x.png"))
+    }
+
+    let iconutil = Process()
+    iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
+    iconutil.arguments = ["-c", "icns", iconset.path, "-o", args[2]]
+    try iconutil.run()
+    iconutil.waitUntilExit()
+    if iconutil.terminationStatus == 0, args.count == 4 {
+        try render(512).write(to: URL(fileURLWithPath: args[3]))
+    }
+    return iconutil.terminationStatus
 }
-let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-p.arguments = ["-c", "icns", iconset, "-o", out]
-try p.run(); p.waitUntilExit()
-try? FileManager.default.removeItem(atPath: iconset)
-exit(p.terminationStatus)
+exit(try writeIcon())

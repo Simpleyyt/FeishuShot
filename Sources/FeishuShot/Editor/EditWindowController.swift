@@ -450,6 +450,7 @@ class EditWindowController {
 
         let canvas = EditCanvasView(frame: NSRect(origin: .zero, size: canvasSize))
         canvas.hostSelectionView = hostSelectionView
+        hostSelectionView.annotationCanvas = canvas
         canvas.captureRect = captureRect
         canvas.captureScreen = screen
         canvas.preSnapshot = preSnapshot
@@ -467,6 +468,11 @@ class EditWindowController {
         canvas.onHistoryStateChanged = { [weak self] canUndo, canRedo in
             guard let self else { return }
             self.updateHistoryButtons(canUndo: canUndo, canRedo: canRedo)
+            self.hostSelectionView?.refreshCursorRects()
+            if let chrome = self.selectionChromeOverlay {
+                chrome.needsDisplay = true
+                chrome.window?.invalidateCursorRects(for: chrome)
+            }
             self.updateTranslationButton()
             if let toolbar = self.subToolbarView as? SpotlightSubToolbar, let opacity = self.canvasView?.spotlightOpacity {
                 toolbar.setOpacity(opacity)
@@ -559,9 +565,8 @@ class EditWindowController {
         tv.onMoved = { [weak self] in
             guard let self else { return }
             self.updateSubToolbarPosition()
-            if self.toolbarView?.isManuallyPlaced == true,
-               self.hostSelectionView?.selectionInteractionEnabled == true {
-                self.updateEditorInteractionState()
+            if self.toolbarView?.isManuallyPlaced == true {
+                self.updateSelectionChromePresentation()
             }
         }
     }
@@ -699,6 +704,10 @@ class EditWindowController {
     /// toolbar, so options still appear if the user emptied the primary bar.
     private var subToolbarAnchorFrame: NSRect? {
         toolbarView?.frame ?? sideToolbarView?.frame
+    }
+
+    func prepareForSelectionAdjustment() {
+        canvasView?.deselectAnnotations()
     }
 
     func updateLayout(selectionRect: NSRect, selectionViewRect: NSRect, captureRect: CGRect) {
@@ -1506,7 +1515,7 @@ class EditWindowController {
         showScrollCaptureControl()
 
         let capturer = ScrollCapturer(
-            rect: captureRect,
+            rect: ScreenCapturer.insetForCaptureChrome(captureRect),
             screen: screen,
             // Exclude the entire selection overlay, not just the hint. Its
             // dimming cutout can leave antialiased pixels at capture edges,
@@ -1576,22 +1585,24 @@ class EditWindowController {
         autoScroller?.stop()
         autoScroller = nil
         scrollAutoControlWindow?.setAutoScrolling(false)
+        capturer.commitPendingManualFrame()
         startManualScrollCapture(capturer: capturer)
     }
 
     private func startAutoScroll(capturer: ScrollCapturer) {
-        // Scroll ~15% of the capture height per step. Smaller steps give
-        // ~85% inter-frame overlap, which keeps the Vision-based
-        // translational image registration well inside its reliable range
-        // even on pages with repetitive content or imperfectly-detected
-        // sticky elements. Larger steps caused visible content skips in
-        // testing.
-        let stepPoints = max(60, min(180, selectionRect.height * 0.15))
+        // Feishu posts a 20-point wheel event at each automatic scroll step.
+        let stepPoints: CGFloat = 20
         let center = CGPoint(x: captureRect.midX, y: captureRect.midY)
+        let controlRect = scrollAutoControlWindow.map { control in
+            CGRect(x: captureRect.minX + control.frame.minX - selectionRect.minX,
+                   y: captureRect.minY + selectionRect.maxY - control.frame.maxY,
+                   width: control.frame.width, height: control.frame.height)
+        }
 
         let scroller = AutoScroller(
             centerPoint: center,
             blockingRect: captureRect,
+            controlRect: controlRect,
             stepPixels: Int(stepPoints),
             onKeyPressed: { [weak self] in
                 guard let self, self.isScrollCapturing else { return }
@@ -1607,8 +1618,9 @@ class EditWindowController {
                 case .atFrameLimit: return .finished
                 }
             },
-            onFinished: { [weak self, weak capturer] in
-                guard let self, let capturer, self.isScrollCapturing else { return }
+            onFinished: { [weak self, weak capturer, weak scroller] in
+                guard let self, let capturer, let scroller,
+                      self.isScrollCapturing, self.autoScroller === scroller else { return }
                 self.resumeManualScroll(capturer)
             }
         )
@@ -1798,73 +1810,38 @@ class EditWindowController {
         let targetScreen = screen
         let focusReturn = onRequestFocusReturn
         let quality = Defaults.screenshotSaveQuality
-        let chooseDestination = Defaults.askSaveLocation
 
         tearDown()
         onComplete(nil)
 
-        if chooseDestination {
-            let suggestedName = FilenameTemplate.imageFileName(fileExtension: quality.fileExtension)
-            Self.promptForScreenshotSaveLocation(suggestedName: suggestedName) { chosen in
-                guard let chosen else {
-                    focusReturn?()
-                    return
-                }
-                Self.writeScreenshot(
-                    finalImage, to: chosen, quality: quality, on: targetScreen, focusReturn: focusReturn
-                )
+        let suggestedName = FilenameTemplate.imageFileName(fileExtension: quality.fileExtension)
+        Self.promptForScreenshotSaveLocation(suggestedName: suggestedName) { chosen in
+            guard let chosen else {
+                focusReturn?()
+                return
             }
-        } else {
             Self.writeScreenshot(
-                finalImage, to: nil, quality: quality, on: targetScreen, focusReturn: focusReturn
+                finalImage, to: chosen, quality: quality, on: targetScreen, focusReturn: focusReturn
             )
         }
     }
 
-    /// Write to the chosen location or create a unique file in the configured directory.
     private static func writeScreenshot(
         _ finalImage: NSImage,
-        to destinationOverride: URL?,
+        to destination: URL,
         quality: ScreenshotImageQuality,
         on targetScreen: NSScreen,
         focusReturn: (() -> Void)?
     ) {
-        if quality.usesLossyCompression {
-            ToastWindow.show(message: L10n.screenshotQualityCompressingSave, on: targetScreen, duration: 600)
-        }
-
         ImageOutputEncoder.encodeAsync(image: finalImage, quality: quality) { result in
-            if quality.usesLossyCompression {
-                ToastWindow.dismiss()
-            }
-
-            var shouldReturnFocus = true
             switch result {
             case .failure:
                 ToastWindow.show(message: L10n.screenshotCompressionFailed, on: targetScreen, duration: 3.0)
             case .success(let output):
                 do {
-                    let destination: URL
-                    if let destinationOverride {
-                        destination = destinationOverride
-                        try FileManager.default.createDirectory(
-                            at: destination.deletingLastPathComponent(),
-                            withIntermediateDirectories: true
-                        )
-                    } else {
-                        let filename = FilenameTemplate.imageFileName(fileExtension: output.fileExtension)
-                        destination = try SaveDestination.uniqueFile(
-                            in: Defaults.screenshotSaveDirectory,
-                            fileName: filename
-                        )
-                    }
                     try output.data.write(to: destination, options: .atomic)
                     let directoryPath = SaveDestination.displayPath(destination.deletingLastPathComponent())
                     ToastWindow.show(message: L10n.screenshotSaved(to: directoryPath), on: targetScreen)
-                    if Defaults.autoRevealSavedFiles {
-                        NSWorkspace.shared.activateFileViewerSelecting([destination])
-                        shouldReturnFocus = false
-                    }
                 } catch {
                     ToastWindow.show(
                         message: L10n.screenshotSaveFailed(error.localizedDescription),
@@ -1874,9 +1851,7 @@ class EditWindowController {
                 }
             }
 
-            if shouldReturnFocus {
-                focusReturn?()
-            }
+            focusReturn?()
         }
     }
 
@@ -1888,7 +1863,7 @@ class EditWindowController {
         panel.allowedContentTypes = [.png]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        panel.directoryURL = Defaults.screenshotSaveDirectory
+        panel.directoryURL = Defaults.defaultScreenshotSaveDirectory
         panel.nameFieldStringValue = suggestedName
 
         let finish: (NSApplication.ModalResponse) -> Void = { response in
@@ -2415,11 +2390,9 @@ class EditWindowController {
         return true
     }
 
-    /// Called by the overlay's local mouse monitor before AppKit dispatches a
-    /// left click. This lets the editor preserve the selection's established
-    /// double-click-to-copy gesture even while the annotation canvas owns the
-    /// event.
-    func handleCanvasConfirmDoubleClick(_ event: NSEvent) -> Bool {
+    /// Handle clicks before AppKit can resign the active label field and
+    /// dispatch the same click to the canvas as a new annotation.
+    func handleCanvasMouseDown(_ event: NSEvent) -> Bool {
         guard let canvasView, let hostSelectionView else { return false }
 
         guard !isScrollCaptureBusy,
@@ -2438,11 +2411,18 @@ class EditWindowController {
             return false
         }
 
+        let hostPoint = hostSelectionView.convert(event.locationInWindow, from: nil)
+        let hitView = hostSelectionView.hitTest(hostPoint)
+        if hitView === canvasView, canvasView.finishLabelEditingOnCanvasClick(at: canvasPoint) {
+            return true
+        }
+
         if event.clickCount >= 2 {
-            return canvasView.handlePotentialConfirmDoubleClick(
-                clickCount: event.clickCount,
-                at: canvasPoint
-            )
+            guard canvasView.handlePotentialConfirmDoubleClick(
+                clickCount: event.clickCount, at: canvasPoint
+            ) else { return false }
+            confirmFromKeyboard()
+            return true
         }
 
         guard event.clickCount == 1 else {
@@ -2450,8 +2430,6 @@ class EditWindowController {
             return false
         }
 
-        let hostPoint = hostSelectionView.convert(event.locationInWindow, from: nil)
-        let hitView = hostSelectionView.hitTest(hostPoint)
         let isEditorSurface = hitView === hostSelectionView
             || hitView === canvasView
             || hitView?.isDescendant(of: canvasView) == true
@@ -2608,7 +2586,9 @@ class EditWindowController {
         selectionChromeOverlay?.removeFromSuperview()
         selectionChromeOverlay = nil
         hostSelectionView?.hasEditorSelectionChrome = false
+        hostSelectionView?.annotationCanvas = nil
         hostSelectionView?.annotationToolActive = false
+        hostSelectionView?.allowsSelectionReplacement = false
         hostSelectionView?.selectionInteractionEnabled = true
         hostSelectionView?.scrollCaptureActive = false
         toolbars.forEach { $0.isHidden = false; $0.removeFromSuperview() }
@@ -2834,8 +2814,9 @@ class EditWindowController {
         // tool is active. The canvas still handles existing marks itself.
         let canvasOwnsViewport = activeTool != .none || hasPreview || hasFixedImage
         hostSelectionView?.annotationToolActive = canvasOwnsViewport
-        hostSelectionView?.selectionInteractionEnabled = !(isBlocked || hasPreview || textControls != nil
-            || toolbarView?.isManuallyPlaced == true)
+        let canAdjustSelection = !isBlocked && !hasPreview && textControls == nil
+        hostSelectionView?.selectionInteractionEnabled = canAdjustSelection
+        hostSelectionView?.allowsSelectionReplacement = canAdjustSelection && isLiveScreenCaptureSession
         canvasScrollView?.isInteractionEnabled = canvasOwnsViewport
         updateSelectionChromePresentation()
         hostSelectionView?.needsDisplay = true
@@ -3510,7 +3491,7 @@ private final class ScrollCaptureHintWindow: NSPanel {
         level = .screenSaver + 3
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         ignoresMouseEvents = true
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -3568,7 +3549,7 @@ private final class ScrollCaptureControlWindow: NSPanel {
             default: color = NSColor(white: 0.15, alpha: 1)
             }
             let button = ToolButton(
-                frame: NSRect(x: 14 + 36 * index, y: 6, width: 28, height: 28),
+                frame: NSRect(x: 15 + 36 * index, y: 6, width: 28, height: 28),
                 symbolName: "", normalColor: color,
                 selectedColor: feishuBlue, iconImage: FeishuVectorIcon.toolbarImage(action.icon, size: 20)
             )
@@ -3583,16 +3564,15 @@ private final class ScrollCaptureControlWindow: NSPanel {
 
     init(center: CGPoint, onToggle: @escaping () -> Void) {
         actions = [onToggle]
-        let width: CGFloat = Localizer.string("captureScrollStopAuto").count <= 5 ? 100 : 160
+        let width: CGFloat = Localizer.string("captureScrollStopAuto").count <= 5 ? 98 : 160
         let frame = NSRect(x: center.x - width / 2, y: center.y - 16, width: width, height: 32)
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         configureSurface(radius: 6)
-        hasShadow = false
         contentView?.layer?.borderWidth = 1
         contentView?.layer?.borderColor = NSColor(srgbRed: 0.81, green: 0.82, blue: 0.83, alpha: 1).cgColor
         let label = CenteredScrollActionButton(title: "", target: self, action: #selector(performAction(_:)))
         label.frame = contentView?.bounds ?? .zero
-        label.font = .systemFont(ofSize: 14, weight: .medium)
+        label.font = .systemFont(ofSize: 14)
         label.isBordered = false
         label.imagePosition = .imageLeading
         label.tag = 0
@@ -3605,7 +3585,7 @@ private final class ScrollCaptureControlWindow: NSPanel {
         level = .screenSaver + 4
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         contentView?.appearance = NSAppearance(named: .aqua)
@@ -3784,7 +3764,7 @@ private final class ScrollPreviewWindow: NSPanel {
         level = .screenSaver + 3
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         ignoresMouseEvents = true
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -5016,16 +4996,21 @@ final class CompactAnnotationOptions: NSView, NSTextFieldDelegate, PointedEditor
             fieldBorder.layer?.borderWidth = 1
             fieldBorder.layer?.borderColor = NSColor(srgbRed: 0.80, green: 0.82, blue: 0.84, alpha: 1).cgColor
             controls.addSubview(fieldBorder)
-            let field = NSTextField(frame: fieldFrame.insetBy(dx: 8, dy: 1))
+            let field = NSTextField(frame: .zero)
+            let font = NSFont.systemFont(ofSize: 12)
             field.isBezeled = false
             field.drawsBackground = false
-            field.font = .systemFont(ofSize: 12)
+            field.font = font
+            field.cell?.usesSingleLineMode = true
             controls.addSubview(AdaptiveSeparatorView(frame: NSRect(x: 215, y: 10, width: 1, height: 20)))
             field.stringValue = value.text
             field.placeholderAttributedString = NSAttributedString(
                 string: L10n.watermarkPlaceholder,
-                attributes: [.foregroundColor: NSColor(srgbRed: 0.57, green: 0.60, blue: 0.64, alpha: 1)]
+                attributes: [.font: font, .foregroundColor: NSColor(srgbRed: 0.57, green: 0.60, blue: 0.64, alpha: 1)]
             )
+            let textHeight = ceil(field.intrinsicContentSize.height)
+            field.frame = NSRect(x: fieldFrame.minX + 8, y: fieldFrame.midY - textHeight / 2,
+                                 width: fieldFrame.width - 16, height: textHeight)
             field.setAccessibilityLabel(L10n.tipWatermark)
             field.delegate = self
             controls.addSubview(field)
@@ -6457,6 +6442,9 @@ final class SelectionChromeOverlay: NSView {
     private let handleHitSize: CGFloat = 12
     private let borderWidth: CGFloat = 1
     private var showsResizeHandles = false
+    private var hasResizeHandles: Bool {
+        showsResizeHandles && selectionView?.canResizeSelection != false
+    }
 
     private var dragHandle: SelectionView.HandlePosition?
     private var dragOriginalRect: NSRect = .zero
@@ -6478,7 +6466,7 @@ final class SelectionChromeOverlay: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        guard isActiveAndVisible, showsResizeHandles else { return }
+        guard isActiveAndVisible, hasResizeHandles else { return }
         let positions = SelectionView.handlePositions(for: selectionRectInView)
         for (index, handle) in SelectionView.HandlePosition.allCases.enumerated() {
             let position = positions[index]
@@ -6498,7 +6486,7 @@ final class SelectionChromeOverlay: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard isActiveAndVisible, showsResizeHandles else { return nil }
+        guard isActiveAndVisible, hasResizeHandles else { return nil }
         // `point` is in the superview's coordinate space.
         let local = convert(point, from: superview)
         guard SelectionView.hitTestHandle(
@@ -6513,7 +6501,7 @@ final class SelectionChromeOverlay: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard let handle = SelectionView.hitTestHandle(
+        guard hasResizeHandles, let handle = SelectionView.hitTestHandle(
             point: point,
             rect: selectionRectInView,
             hitSize: handleHitSize
@@ -6524,7 +6512,7 @@ final class SelectionChromeOverlay: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let handle = dragHandle, let selectionView else { return }
+        guard let handle = dragHandle, let selectionView, selectionView.canResizeSelection else { return }
         SelectionView.setCursorForHandle(handle)
         let point = convert(event.locationInWindow, from: nil)
         selectionView.resizeByExternalDrag(
@@ -6549,7 +6537,7 @@ final class SelectionChromeOverlay: NSView {
     }
 
     private func updateCursor(at point: NSPoint) {
-        guard isActiveAndVisible, showsResizeHandles else { return }
+        guard isActiveAndVisible, hasResizeHandles else { return }
         if let handle = SelectionView.hitTestHandle(
             point: point,
             rect: selectionRectInView,
@@ -6587,7 +6575,7 @@ final class SelectionChromeOverlay: NSView {
         context.setStrokeColor(selectionOutlineBlue.cgColor)
         context.setLineWidth(borderWidth)
         context.stroke(rect)
-        guard showsResizeHandles || dragHandle != nil else { return }
+        guard hasResizeHandles || (dragHandle != nil && selectionView?.canResizeSelection == true) else { return }
 
         for pos in SelectionView.handlePositions(for: rect) {
             let handleRect = NSRect(

@@ -194,6 +194,125 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(toolbar.frame, clamped)
     }
 
+    func testOutsideClickFinishesLabelBeforeAnotherClickCreatesOne() throws {
+        _ = NSApplication.shared
+
+        for text in ["", "标签"] {
+            let canvas = EditCanvasView(frame: NSRect(x: 0, y: 0, width: 500, height: 300))
+            canvas.activeTool = .label
+
+            func click(at point: NSPoint) throws {
+                guard !canvas.finishLabelEditingOnCanvasClick(at: point) else { return }
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try XCTUnwrap(NSEvent.mouseEvent(
+                        with: type, location: point, modifierFlags: [], timestamp: 0,
+                        windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                    ))
+                }
+                canvas.mouseDown(with: try event(.leftMouseDown))
+                canvas.mouseUp(with: try event(.leftMouseUp))
+            }
+
+            try click(at: NSPoint(x: 45, y: 75))
+            let field = try XCTUnwrap(canvas.subviews.compactMap { $0 as? EditableTextField }.first)
+            field.stringValue = text
+            XCTAssertFalse(canvas.finishLabelEditingOnCanvasClick(at: NSPoint(x: field.frame.midX, y: field.frame.midY)))
+            XCTAssertTrue(canvas.isTextEditing)
+
+            let nextPoint = NSPoint(x: 280, y: 190)
+            try click(at: nextPoint)
+            XCTAssertFalse(canvas.isTextEditing)
+            XCTAssertEqual(canvas.canUndo, !text.isEmpty)
+
+            try click(at: nextPoint)
+            XCTAssertTrue(canvas.isTextEditing)
+        }
+    }
+
+    func testAnnotatedSelectionStaysInPlaceAndCanOnlyBeReplacedWithoutDrawingTool() throws {
+        _ = NSApplication.shared
+        let view = SelectionView(frame: NSRect(x: 0, y: 0, width: 600, height: 500))
+        let initial = NSRect(x: 50, y: 50, width: 220, height: 180)
+        view.updateSelectionRect(initial)
+        view.selectionLocked = true
+        view.allowsSelectionReplacement = true
+        view.annotationToolActive = true
+
+        let canvas = EditCanvasView(frame: initial)
+        canvas.hostSelectionView = view
+        view.annotationCanvas = canvas
+        view.addSubview(canvas)
+        canvas.activeTool = .arrow
+
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: x, y: y), modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1
+            ))
+        }
+
+        canvas.mouseDown(with: try mouse(.leftMouseDown, 85, 95))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, 180, 95))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, 180, 95))
+        canvas.mouseDown(with: try mouse(.leftMouseDown, 125, 95))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, 125, 95))
+        XCTAssertNotNil(canvas.selectedAnnotation)
+
+        view.mouseDown(with: try mouse(.leftMouseDown, 340, 125))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, 470, 230))
+        view.mouseUp(with: try mouse(.leftMouseUp, 470, 230))
+        XCTAssertEqual(view.currentSelectionRect, initial)
+
+        canvas.activeTool = .none
+        view.annotationToolActive = false
+        XCTAssertTrue(view.hitTest(NSPoint(x: 125, y: 95)) === canvas)
+        XCTAssertFalse(view.canMoveSelection)
+        view.mouseDown(with: try mouse(.leftMouseDown, 145, 154))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, 165, 180))
+        view.mouseUp(with: try mouse(.leftMouseUp, 165, 180))
+        XCTAssertEqual(view.currentSelectionRect, initial)
+
+        let chrome = SelectionChromeOverlay(frame: view.bounds)
+        chrome.selectionView = view
+        chrome.update(rect: initial, active: true, showsResizeHandles: true)
+        view.addSubview(chrome)
+        let corner = NSPoint(x: initial.maxX, y: initial.maxY)
+        let extended = NSPoint(x: corner.x + 40, y: corner.y + 20)
+
+        XCTAssertFalse(view.canResizeSelection)
+        XCTAssertNil(chrome.hitTest(corner))
+        view.mouseDown(with: try mouse(.leftMouseDown, corner.x, corner.y))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, extended.x, extended.y))
+        view.mouseUp(with: try mouse(.leftMouseUp, extended.x, extended.y))
+        view.resizeByExternalDrag(handle: .topRight, originalRect: initial, currentPoint: extended)
+        XCTAssertEqual(view.currentSelectionRect, initial)
+
+        XCTAssertTrue(canvas.undo())
+        XCTAssertTrue(view.canMoveSelection)
+        XCTAssertTrue(view.canResizeSelection)
+        XCTAssertTrue(chrome.hitTest(corner) === chrome)
+        XCTAssertTrue(canvas.redo())
+        XCTAssertFalse(view.canMoveSelection)
+        XCTAssertFalse(view.canResizeSelection)
+
+        view.mouseDown(with: try mouse(.leftMouseDown, 340, 125))
+        view.mouseUp(with: try mouse(.leftMouseUp, 340, 125))
+        XCTAssertEqual(view.currentSelectionRect, initial)
+
+        view.mouseDown(with: try mouse(.leftMouseDown, 340, 125))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, 470, 230))
+        XCTAssertTrue(canvas.isHidden)
+        view.mouseUp(with: try mouse(.leftMouseUp, 342, 128))
+        XCTAssertEqual(view.currentSelectionRect, initial)
+        XCTAssertFalse(canvas.isHidden)
+
+        view.mouseDown(with: try mouse(.leftMouseDown, 340, 125))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, 470, 230))
+        view.mouseUp(with: try mouse(.leftMouseUp, 470, 230))
+        XCTAssertEqual(view.currentSelectionRect, NSRect(x: 340, y: 125, width: 130, height: 105))
+    }
+
     func testSelectionChromeOnlyResizesOutsideAnnotationMode() {
         let bounds = NSRect(x: 0, y: 0, width: 300, height: 250)
         let host = NSView(frame: bounds)
@@ -406,16 +525,52 @@ final class LogicTests: XCTestCase {
         XCTAssertNil(SurvivalReporter.dueCheckpoint(ageDays: 40, lastSent: 30))
     }
 
+    func testCaptureModeBarAvoidsNotchHorizontally() {
+        let bounds = NSRect(x: 120, y: 40, width: 1000, height: 800)
+        let size = NSSize(width: 360, height: 49)
+        let notch = NSRect(x: 540, y: 805, width: 160, height: 35)
+        let centered = CaptureModeBar.initialFrame(size: size, in: bounds, notch: nil)
+        let besideNotch = CaptureModeBar.initialFrame(size: size, in: bounds, notch: notch)
+
+        XCTAssertEqual(centered.maxY, bounds.maxY - 4)
+        XCTAssertEqual(centered.midX, bounds.midX)
+        XCTAssertEqual(besideNotch.maxY, centered.maxY)
+        XCTAssertFalse(besideNotch.intersects(notch))
+        XCTAssertTrue(bounds.contains(besideNotch))
+
+        let dragged = centered.offsetBy(dx: 40, dy: 0)
+        let movedRight = CaptureModeBar.avoidingNotch(dragged, in: bounds, notch: notch)
+        XCTAssertEqual(movedRight.minX, notch.maxX + 8)
+        XCTAssertEqual(movedRight.minY, dragged.minY)
+
+        let draggedBelow = centered.offsetBy(dx: 0, dy: -40)
+        XCTAssertEqual(CaptureModeBar.avoidingNotch(draggedBelow, in: bounds, notch: notch), draggedBelow)
+
+        let wideSize = NSSize(width: 500, height: 49)
+        let compactBar = CaptureModeBar.initialFrame(size: wideSize, in: bounds, notch: notch)
+        XCTAssertLessThan(compactBar.width, wideSize.width)
+        XCTAssertEqual(compactBar.maxY, centered.maxY)
+        XCTAssertFalse(compactBar.intersects(notch))
+        XCTAssertTrue(bounds.contains(compactBar))
+    }
+
+    func testRecordingShortcutUsesShiftCommandR() {
+        let shortcut = HotkeyManager.defaultScreenRecordingHotkey
+        XCTAssertEqual(HotkeyManager.keyString(shortcut.keyCode), "R")
+        XCTAssertEqual(shortcut.modifiers, HotkeyManager.defaultHotkey.modifiers)
+        XCTAssertEqual(
+            HotkeyManager.shared.hotkeyConflictMessage(
+                forKeyCode: shortcut.keyCode, modifiers: shortcut.modifiers, assigningTo: .screenshot
+            ),
+            L10n.shortcutConflictRecord
+        )
+    }
+
     func testFeishuOwnership() {
-        let monitor = FeishuMonitor.shared
-        // State is machine dependent, so only check the pure policy table through a fresh evaluation of each policy.
         for policy in FeishuPolicy.allCases {
-            let owns = monitor.shouldOwnShortcut(policy: policy)
-            switch monitor.state {
-            case .notRunning: XCTAssertTrue(owns)
-            case .loginScreen: XCTAssertEqual(owns, policy != .yieldWhenRunning)
-            case .loggedIn: XCTAssertEqual(owns, policy == .alwaysUs)
-            }
+            XCTAssertTrue(policy.allowsCapture(whileFeishuRunning: false))
+            XCTAssertEqual(policy.allowsCapture(whileFeishuRunning: true), policy == .alwaysUs)
+            XCTAssertEqual(policy.pausesWhenFeishuRuns, policy != .alwaysUs)
         }
     }
 

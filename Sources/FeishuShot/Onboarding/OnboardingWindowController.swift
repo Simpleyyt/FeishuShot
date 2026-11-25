@@ -1,136 +1,221 @@
 import AppKit
-import PermissionFlow
 
-/// First-run welcome and permission guide. It is also what opens when the shortcut is pressed before screen recording
-/// has been allowed.
+/// A first-run guide that links to macOS settings without issuing a capture request.
 final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
     static let shared = OnboardingWindowController()
 
-    private let permissionStatus = NSTextField(labelWithString: "")
-    private let grantButton = NSButton()
-    private let startButton = NSButton()
-    private var pollTimer: Timer?
-    private lazy var permissionFlow = PermissionFlow.makeController(
-        configuration: PermissionFlowConfiguration(
-            requiredAppURLs: [Bundle.main.bundleURL],
-            localeIdentifier: Defaults.language.lprojName
-        )
-    )
+    private static let width: CGFloat = 560
+    private static let inset: CGFloat = 24
+    private static let cardWidth = width - 2 * inset
+    private static let rowTextWidth = cardWidth - 2 * 16 - 38 - 12
 
-    var isVisible: Bool { window?.isVisible == true }
+    private let status = NSTextField(labelWithString: "")
+    private let permissionNote = NSTextField(wrappingLabelWithString: "")
+    private let primary = NSButton()
+    private let later = NSButton()
+    private lazy var restart = NSButton(title: L10n.screenRecordingRestart, target: self,
+                                       action: #selector(restartAfterPermissionChange))
+    private var permissionTimer: Timer?
+    private var lastPermission: Bool?
 
     private init() {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 420),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 380),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.title = L10n.appName
+        window.isRestorable = false
         super.init(window: window)
         window.delegate = self
-        buildContent()
+        configureWrapped(permissionNote, width: Self.rowTextWidth)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required init?(coder: NSCoder) { nil }
 
     func show() {
+        if window?.isVisible != true {
+            buildContent()
+            window?.center()
+        }
         refreshPermission()
-        window?.center()
-        showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
-        pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.refreshPermission()
+        window?.makeKeyAndOrderFront(nil)
+        if permissionTimer == nil {
+            permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                self?.refreshPermission()
+            }
         }
     }
 
     func windowWillClose(_ notification: Notification) {
-        pollTimer?.invalidate()
-        pollTimer = nil
-        permissionFlow.closePanel()
+        permissionTimer?.invalidate()
+        permissionTimer = nil
+        if AppPermissions.screenRecordingGranted {
+            Defaults.welcomeGuideCompleted = true
+        }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        refreshPermission()
     }
 
     private func buildContent() {
-        let icon = NSImageView(image: NSApp.applicationIconImage)
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        guard let window else { return }
+        window.title = L10n.appName
+        window.backgroundColor = .windowBackgroundColor
 
-        let title = NSTextField(labelWithString: L10n.wxWelcomeTitle)
-        title.font = .systemFont(ofSize: 22, weight: .semibold)
-        let body = wrapping(L10n.wxWelcomeBody, size: 13, color: .labelColor)
+        let image = NSImageView(image: NSApp.applicationIconImage)
+        image.imageScaling = .scaleProportionallyUpOrDown
+        image.widthAnchor.constraint(equalToConstant: 72).isActive = true
+        image.heightAnchor.constraint(equalToConstant: 72).isActive = true
+        let title = label(L10n.wxWelcomeTitle, size: 24, weight: .semibold)
+        let introduction = wrapping(L10n.welcomeGuideIntro, width: Self.cardWidth - 88)
+        let hero = NSStackView(views: [image, vertical([title, introduction], spacing: 6)])
+        hero.spacing = 16
+        hero.alignment = .centerY
 
-        let step1 = NSTextField(labelWithString: L10n.wxStepPermission)
-        step1.font = .systemFont(ofSize: 14, weight: .semibold)
-        let step1Note = wrapping(L10n.wxStepPermissionNote, size: 11, color: .secondaryLabelColor)
-        permissionStatus.font = .systemFont(ofSize: 13)
-        grantButton.title = L10n.wxOpenSystemSettings
-        grantButton.bezelStyle = .rounded
-        grantButton.target = self
-        grantButton.action = #selector(grantClicked)
-        let permissionRow = NSStackView(views: [permissionStatus, grantButton])
-        permissionRow.spacing = 12
+        status.font = .systemFont(ofSize: 11, weight: .medium)
+        let access = row("rectangle.inset.filled", title: L10n.screenRecordingPermission, details: [status, permissionNote])
+        let shortcut = HotkeyManager.currentDisplayString()
+        let shortcutNote = shortcut.map(L10n.welcomeGuideShortcut) ?? L10n.welcomeGuideMenu
+        let capture = row("camera.viewfinder", title: L10n.takeScreenshot,
+                          details: [wrapping(shortcutNote, width: Self.rowTextWidth)])
+        let coexistence = row("pause.circle", title: L10n.pauseCaptureWhenFeishuRuns,
+                              details: [wrapping(L10n.welcomeGuideFeishu, width: Self.rowTextWidth)])
+        let rows = vertical([access, separator(), capture, separator(), coexistence], spacing: 0)
+        for item in rows.arrangedSubviews {
+            item.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        }
+        let card = borderedCard(rows)
 
-        let shortcut = HotkeyManager.currentDisplayString() ?? "⇧⌘A"
-        let step2 = NSTextField(labelWithString: L10n.wxStepShortcut(shortcut))
-        step2.font = .systemFont(ofSize: 14, weight: .semibold)
-        let step2Note = wrapping(L10n.wxStepShortcutNote, size: 11, color: .secondaryLabelColor)
+        primary.bezelStyle = .rounded
+        primary.controlSize = .large
+        primary.keyEquivalent = "\r"
+        primary.target = self
+        primary.action = #selector(primaryClicked)
+        later.title = L10n.wxLaterButton
+        later.bezelStyle = .rounded
+        later.controlSize = .large
+        later.keyEquivalent = "\u{1b}"
+        later.target = self
+        later.action = #selector(closeGuide)
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        restart.title = L10n.screenRecordingRestart
+        restart.bezelStyle = .rounded
+        restart.controlSize = .large
+        let footer = NSStackView(views: [spacer, later, restart, primary])
+        footer.alignment = .centerY
+        footer.spacing = 10
 
-        startButton.title = L10n.wxStartButton
-        startButton.bezelStyle = .rounded
-        startButton.keyEquivalent = "\r"
-        startButton.target = self
-        startButton.action = #selector(startClicked)
-
-        let stack = NSStackView(views: [icon, title, body, step1, step1Note, permissionRow, step2, step2Note, startButton])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.setCustomSpacing(16, after: body)
-        stack.setCustomSpacing(18, after: permissionRow)
-        stack.setCustomSpacing(20, after: step2Note)
-        stack.edgeInsets = NSEdgeInsets(top: 24, left: 28, bottom: 24, right: 28)
-        window?.contentView = stack
-        let fitting = stack.fittingSize
-        window?.setContentSize(NSSize(width: 480, height: fitting.height))
+        let page = vertical([hero, card, footer], spacing: 20)
+        page.edgeInsets = NSEdgeInsets(top: 24, left: Self.inset, bottom: 22, right: Self.inset)
+        for item in [hero, card, footer] {
+            item.widthAnchor.constraint(equalToConstant: Self.cardWidth).isActive = true
+        }
+        window.contentView = page
+        lastPermission = nil
+        refreshPermission()
     }
 
-    private func wrapping(_ text: String, size: CGFloat, color: NSColor) -> NSTextField {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: size)
-        label.textColor = color
-        label.preferredMaxLayoutWidth = 424
-        return label
+    private func vertical(_ views: [NSView], spacing: CGFloat) -> NSStackView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        return stack
+    }
+
+    private func separator() -> NSBox {
+        let divider = NSBox()
+        divider.boxType = .separator
+        return divider
+    }
+
+    private func borderedCard(_ content: NSView) -> NSView {
+        let container = NSView()
+        let background = NSBox()
+        background.boxType = .custom
+        background.titlePosition = .noTitle
+        background.fillColor = .controlBackgroundColor
+        background.borderColor = .separatorColor
+        background.borderWidth = 1
+        background.cornerRadius = 14
+        for view in [background, content] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                view.topAnchor.constraint(equalTo: container.topAnchor),
+                view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            ])
+        }
+        return container
+    }
+
+    private func row(_ symbol: String, title: String, details: [NSTextField]) -> NSStackView {
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 18, weight: .medium))
+        icon.contentTintColor = .controlAccentColor
+        icon.widthAnchor.constraint(equalToConstant: 38).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 29).isActive = true
+        let labels = vertical([label(title, size: 14, weight: .semibold)] + details, spacing: 5)
+        let row = NSStackView(views: [icon, labels])
+        row.spacing = 12
+        row.alignment = .top
+        row.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 18, right: 16)
+        return row
+    }
+
+    private func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        field.font = .systemFont(ofSize: size, weight: weight)
+        return field
+    }
+
+    private func wrapping(_ text: String, width: CGFloat) -> NSTextField {
+        let field = NSTextField(wrappingLabelWithString: text)
+        configureWrapped(field, width: width)
+        return field
+    }
+
+    private func configureWrapped(_ field: NSTextField, width: CGFloat) {
+        field.font = .systemFont(ofSize: 13)
+        field.textColor = .secondaryLabelColor
+        field.preferredMaxLayoutWidth = width
+        field.setContentCompressionResistancePriority(.required, for: .vertical)
+        field.widthAnchor.constraint(equalToConstant: width).isActive = true
     }
 
     private func refreshPermission() {
         let granted = AppPermissions.screenRecordingGranted
-        permissionStatus.stringValue = (granted ? "✓ " : "⚠︎ ") + (granted ? L10n.wxPermissionStatusGranted : L10n.wxPermissionStatusMissing)
-        permissionStatus.textColor = granted ? .systemGreen : .systemOrange
-        grantButton.isHidden = granted
-        startButton.isEnabled = granted
-    }
+        guard granted != lastPermission else { return }
+        lastPermission = granted
+        if granted { AppPermissions.closeScreenRecordingGuide() }
+        status.stringValue = granted ? L10n.wxPermissionStatusGranted : L10n.wxPermissionStatusMissing
+        status.textColor = granted ? .systemGreen : .secondaryLabelColor
+        permissionNote.stringValue = granted ? L10n.welcomeGuidePermissionReady : L10n.welcomeGuidePermission
+        primary.title = granted ? L10n.wxStartButton : L10n.wxOpenSystemSettings
+        later.isHidden = granted
+        restart.isHidden = granted
 
-    @objc private func grantClicked() {
-        // Registers FeishuShot in the Screen Recording list, then walks the user through switching it on.
-        _ = CGRequestScreenCaptureAccess()
-        permissionFlow.setLocaleIdentifier(Defaults.language.lprojName)
-        permissionFlow.authorize(
-            pane: .screenRecording,
-            suggestedAppURLs: [Bundle.main.bundleURL],
-            sourceFrameInScreen: window.map { $0.convertToScreen(grantButton.convert(grantButton.bounds, to: nil)) }
-        )
-    }
-
-    @objc private func startClicked() {
-        Defaults.onboardingCompleted = true
-        window?.close()
-        if AppPermissions.screenRecordingGranted {
-            ScreenSnapshotProvider.shared.prewarm()
-            OverlayWindowController.prewarmPresentationSurfaces()
+        if let page = window?.contentView {
+            page.layoutSubtreeIfNeeded()
+            window?.setContentSize(NSSize(width: Self.width, height: ceil(page.fittingSize.height)))
         }
-        NotificationCenter.default.post(name: .hotkeyDidChange, object: nil)
     }
+
+    @objc private func primaryClicked() {
+        if AppPermissions.screenRecordingGranted {
+            close()
+        } else {
+            AppPermissions.openScreenRecordingSettings()
+        }
+    }
+
+    @objc private func restartAfterPermissionChange() {
+        AppPermissions.restartAfterScreenRecordingChange()
+    }
+
+    @objc private func closeGuide() { close() }
 }

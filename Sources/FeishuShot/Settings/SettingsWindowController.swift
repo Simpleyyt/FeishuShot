@@ -5,16 +5,20 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     var onMenuBarToggle: ((Bool) -> Void)?
 
-    private static let windowWidth: CGFloat = 570
+    private static let windowWidth: CGFloat = 586
     private static let pageInset: CGFloat = 24
     private static let groupInset: CGFloat = 14
-    private static let policies: [FeishuPolicy] = [.auto, .alwaysUs]
 
-    private let recorder = ShortcutRecorderView()
+    private let screenshotRecorder = ShortcutRecorderView(slot: .screenshot, defaultShortcut: HotkeyManager.defaultHotkey)
+    private let screenRecordingRecorder = ShortcutRecorderView(
+        slot: .screenRecording, defaultShortcut: HotkeyManager.defaultScreenRecordingHotkey
+    )
     private let ownerLabel = NSTextField(labelWithString: "")
-    private let policyPopup = NSPopUpButton()
+    private let pauseForFeishuSwitch = NSSwitch()
     private let permissionLabel = NSTextField(labelWithString: "")
     private let permissionButton = NSButton()
+    private lazy var permissionRestartButton = NSButton(title: L10n.screenRecordingRestart, target: self,
+                                                         action: #selector(restartAfterPermissionChange))
     private let launchAtLoginSwitch = NSSwitch()
     private let menuBarSwitch = NSSwitch()
     private let languagePopup = NSPopUpButton()
@@ -28,6 +32,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         window.isReleasedWhenClosed = false
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         super.init(window: window)
         window.delegate = self
         buildContent()
@@ -60,7 +66,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        recorder.cancelRecording()
+        screenshotRecorder.cancelRecording()
+        screenRecordingRecorder.cancelRecording()
         refreshTimer?.invalidate()
         refreshTimer = nil
     }
@@ -73,17 +80,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         ownerLabel.font = .systemFont(ofSize: 11)
         ownerLabel.textColor = .secondaryLabelColor
-        policyPopup.removeAllItems()
-        policyPopup.addItems(withTitles: [L10n.wxOwnerFeishu, L10n.appName])
-        policyPopup.target = self
-        policyPopup.action = #selector(policyChanged(_:))
-        policyPopup.setAccessibilityLabel(L10n.wxSectionFeishu)
+        pauseForFeishuSwitch.target = self
+        pauseForFeishuSwitch.action = #selector(pauseForFeishuChanged)
+        pauseForFeishuSwitch.setAccessibilityLabel(L10n.pauseCaptureWhenFeishuRuns)
         permissionLabel.font = .systemFont(ofSize: 11)
 
         permissionButton.title = L10n.wxOpenSystemSettings
         permissionButton.bezelStyle = .rounded
         permissionButton.target = self
         permissionButton.action = #selector(openPermissionSettings)
+        permissionRestartButton.title = L10n.screenRecordingRestart
+        permissionRestartButton.bezelStyle = .rounded
+        let permissionControls = NSStackView(views: [permissionRestartButton, permissionButton])
+        permissionControls.spacing = 8
 
         launchAtLoginSwitch.target = self
         launchAtLoginSwitch.action = #selector(launchAtLoginChanged)
@@ -98,19 +107,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         languagePopup.action = #selector(languageChanged)
         languagePopup.setAccessibilityLabel(L10n.languageHeader)
 
-        let page = verticalStack(spacing: 18)
-        page.edgeInsets = NSEdgeInsets(top: 20, left: Self.pageInset, bottom: 18, right: Self.pageInset)
-        page.addArrangedSubview(section(L10n.takeScreenshot, rows: [
-            row(L10n.wxSectionShortcut, control: recorder),
-            row(L10n.wxSectionFeishu, detail: ownerLabel, control: policyPopup),
+        let page = verticalStack(spacing: 20)
+        page.edgeInsets = NSEdgeInsets(top: 12, left: Self.pageInset, bottom: 20, right: Self.pageInset)
+        page.addArrangedSubview(header())
+        page.addArrangedSubview(section(L10n.takeScreenshot, symbol: "camera.viewfinder", rows: [
+            row(L10n.wxSectionShortcut, control: screenshotRecorder),
+            row(CaptureMode.recording.title, control: screenRecordingRecorder),
+            row(L10n.pauseCaptureWhenFeishuRuns, detail: ownerLabel, control: pauseForFeishuSwitch),
         ]))
-        page.addArrangedSubview(section(L10n.wxSectionGeneral, rows: [
+        page.addArrangedSubview(section(L10n.wxSectionGeneral, symbol: "gearshape", rows: [
             row(L10n.launchAtLogin, control: launchAtLoginSwitch),
             row(L10n.showMenuBarIcon, control: menuBarSwitch),
             row(L10n.languageHeader, control: languagePopup),
         ]))
-        page.addArrangedSubview(section(L10n.permissionsHeader, rows: [
-            row(L10n.screenRecordingPermission, detail: permissionLabel, control: permissionButton),
+        page.addArrangedSubview(section(L10n.permissionsHeader, symbol: "lock.shield", rows: [
+            row(L10n.screenRecordingPermission, detail: permissionLabel, control: permissionControls),
         ]))
         page.addArrangedSubview(footer())
 
@@ -140,12 +151,33 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         return stack
     }
 
-    private func section(_ title: String, rows: [NSView]) -> NSView {
-        let group = verticalStack(spacing: 6)
+    private func header() -> NSView {
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.widthAnchor.constraint(equalToConstant: 53).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 53).isActive = true
+        let title = NSTextField(labelWithString: L10n.wxSettingsWindowTitle)
+        title.font = .systemFont(ofSize: 23, weight: .semibold)
+        let header = NSStackView(views: [icon, title])
+        header.alignment = .centerY
+        header.spacing = 10
+        return header
+    }
+
+    private func section(_ title: String, symbol: String, rows: [NSView]) -> NSView {
+        let group = verticalStack(spacing: 8)
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
+        icon.contentTintColor = .controlAccentColor
+        icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
         heading.textColor = .secondaryLabelColor
-        group.addArrangedSubview(heading)
+        let sectionHeader = NSStackView(views: [icon, heading])
+        sectionHeader.alignment = .centerY
+        sectionHeader.spacing = 6
+        group.addArrangedSubview(sectionHeader)
 
         let card = NSView()
         card.translatesAutoresizingMaskIntoConstraints = false
@@ -155,7 +187,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         background.fillColor = .controlBackgroundColor
         background.borderColor = .separatorColor
         background.borderWidth = 1
-        background.cornerRadius = 10
+        background.cornerRadius = 12
         background.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(background)
 
@@ -189,7 +221,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     private func row(_ title: String, detail: NSTextField? = nil, control: NSView) -> NSView {
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 13)
+        label.font = .systemFont(ofSize: 13, weight: .medium)
         let labels = verticalStack(spacing: 3)
         labels.addArrangedSubview(label)
         if let detail { labels.addArrangedSubview(detail) }
@@ -200,21 +232,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let row = NSStackView(views: [labels, spacer, control])
         row.alignment = .centerY
         row.spacing = 8
-        row.edgeInsets = NSEdgeInsets(top: 7, left: 0, bottom: 7, right: 0)
+        row.edgeInsets = NSEdgeInsets(top: 9, left: 0, bottom: 9, right: 0)
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
         return row
     }
 
     private func footer() -> NSView {
-        let credit = NSButton(title: "Based on wxShot", target: self, action: #selector(openCredit))
-        credit.isBordered = false
-        credit.font = .systemFont(ofSize: 11)
-        credit.contentTintColor = .secondaryLabelColor
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         let versionLabel = NSTextField(labelWithString: version.map { "v\($0)" } ?? "")
         versionLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         versionLabel.textColor = .secondaryLabelColor
-        let row = NSStackView(views: [credit, NSView(), versionLabel])
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let row = NSStackView(views: [spacer, versionLabel])
         row.alignment = .centerY
         row.widthAnchor.constraint(equalToConstant: Self.cardWidth).isActive = true
         return row
@@ -233,29 +263,31 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func refreshFeishuSection() {
-        if let index = Self.policies.firstIndex(of: Defaults.feishuPolicy) {
-            policyPopup.selectItem(at: index)
-        }
+        pauseForFeishuSwitch.state = Defaults.feishuPolicy.pausesWhenFeishuRuns ? .on : .off
         let owner = FeishuMonitor.shared.shouldOwnShortcut() ? L10n.appName : L10n.wxOwnerFeishu
         ownerLabel.stringValue = L10n.wxShortcutOwner(owner)
     }
 
     private func refreshPermission() {
         let granted = AppPermissions.screenRecordingGranted
+        if granted { AppPermissions.closeScreenRecordingGuide() }
         permissionLabel.stringValue = granted ? L10n.wxPermissionStatusGranted : L10n.wxPermissionStatusMissing
         permissionLabel.textColor = granted ? .secondaryLabelColor : .systemOrange
         permissionButton.isHidden = granted
+        permissionRestartButton.isHidden = granted
     }
 
-    @objc private func policyChanged(_ sender: NSPopUpButton) {
-        let index = sender.indexOfSelectedItem
-        guard Self.policies.indices.contains(index) else { return }
-        Defaults.feishuPolicy = Self.policies[index]
+    @objc private func pauseForFeishuChanged() {
+        Defaults.feishuPolicy = pauseForFeishuSwitch.state == .on ? .yieldWhenRunning : .alwaysUs
         NotificationCenter.default.post(name: .hotkeyDidChange, object: nil)
     }
 
     @objc private func openPermissionSettings() {
-        OnboardingWindowController.shared.show()
+        AppPermissions.openScreenRecordingSettings()
+    }
+
+    @objc private func restartAfterPermissionChange() {
+        AppPermissions.restartAfterScreenRecordingChange()
     }
 
     @objc private func launchAtLoginChanged() {
@@ -273,10 +305,5 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let index = languagePopup.indexOfSelectedItem
         guard AppLanguage.allCases.indices.contains(index) else { return }
         Defaults.language = AppLanguage.allCases[index]
-    }
-
-    @objc private func openCredit() {
-        guard let url = URL(string: "https://github.com/ntfstool/wxShot") else { return }
-        NSWorkspace.shared.open(url)
     }
 }

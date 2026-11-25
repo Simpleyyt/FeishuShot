@@ -1,0 +1,81 @@
+name: macOS Signed Build
+
+'on':
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: macos-release
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run Swift tests
+        run: swift test
+
+      - name: Sign and notarize the disk image
+        shell: bash
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          for name in MACOS_CERTIFICATE_BASE64 MACOS_CERTIFICATE_PASSWORD APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing macos-release secret: $name"
+              exit 1
+            fi
+          done
+
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/feishushot-signing.XXXXXX")
+          keychain="$signing_dir/release.keychain-db"
+          trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true; rm -rf "$signing_dir"' EXIT
+          keychain_password=$(openssl rand -hex 32)
+
+          printf '%s' "$MACOS_CERTIFICATE_BASE64" | base64 -D > "$signing_dir/certificate.p12"
+          printf '%s' "$APPLE_API_KEY_BASE64" | base64 -D > "$signing_dir/notary.p8"
+
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$signing_dir/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+
+          signing_identity=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / {print $2}')
+          if [[ ! "$signing_identity" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+            echo "::error::Import exactly one valid Developer ID Application identity with its private key."
+            exit 1
+          fi
+
+          export NOTARY_KEYCHAIN_PROFILE=feishushot-release
+          export NOTARY_KEYCHAIN="$keychain"
+          xcrun notarytool store-credentials "$NOTARY_KEYCHAIN_PROFILE" --keychain "$NOTARY_KEYCHAIN" \
+            --key "$signing_dir/notary.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID"
+          unset MACOS_CERTIFICATE_BASE64 MACOS_CERTIFICATE_PASSWORD APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID
+          rm -f "$signing_dir/certificate.p12" "$signing_dir/notary.p8"
+
+          scripts/build.sh --sign "$signing_identity" --dmg --notarize
+          hdiutil verify dist/FeishuShot.dmg
+          codesign --verify --strict dist/FeishuShot.dmg
+          xcrun stapler validate dist/FeishuShot.dmg
+
+      - name: Upload the signed disk image
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/FeishuShot.dmg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

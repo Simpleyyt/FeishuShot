@@ -9,14 +9,17 @@ enum FeishuState: Equatable {
     case loggedIn
 }
 
-/// How FeishuShot behaves while Feishu is running. FeishuShot always owns the shortcut when Feishu is not running.
+/// The original automatic policy is treated as pausing while any Feishu process runs.
 enum FeishuPolicy: String, CaseIterable {
-    /// Hand the shortcut to Feishu once it is logged in; keep it while Feishu sits on the login screen.
     case auto
-    /// Always capture with FeishuShot, even while Feishu is logged in.
     case alwaysUs
-    /// Hand the shortcut to Feishu whenever it is running.
     case yieldWhenRunning
+
+    var pausesWhenFeishuRuns: Bool { self != .alwaysUs }
+
+    func allowsCapture(whileFeishuRunning running: Bool) -> Bool {
+        !running || !pausesWhenFeishuRuns
+    }
 }
 
 extension Notification.Name {
@@ -76,16 +79,11 @@ final class FeishuMonitor {
 
     var isRunning: Bool { state != .notRunning }
 
-    /// Whether FeishuShot should own the screenshot shortcut right now.
+    var isCapturePaused: Bool { !shouldOwnShortcut() }
+
+    /// The capture commands and global shortcut share the same pause policy.
     func shouldOwnShortcut(policy: FeishuPolicy = Defaults.feishuPolicy) -> Bool {
-        switch state {
-        case .notRunning:
-            return true
-        case .loginScreen:
-            return policy != .yieldWhenRunning
-        case .loggedIn:
-            return policy == .alwaysUs
-        }
+        policy.allowsCapture(whileFeishuRunning: isRunning)
     }
 
     /// Feishu registers its global screenshot shortcut whenever it is running, signed in or not, so running is

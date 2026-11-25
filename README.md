@@ -2,9 +2,9 @@
 
 飞书截图助手是一款独立的 macOS 菜单栏工具，支持截图、标注、OCR、离线翻译、滚动截图和录屏。项目基于 [wxShot](https://github.com/ntfstool/wxShot)。
 
-- 默认快捷键 `⇧⌘A`，与飞书截图一致。
+- 默认按 `⇧⌘A` 截图，按 `⇧⌘R` 进入录屏选区。
 - 工具栏的图标、顺序、配色和提示语取自飞书 8.6.20 的截图组件。
-- 飞书运行时自动停用快捷键，把截图交还给飞书；飞书退出后恢复。可在设置里改成始终使用飞书截图助手。
+- 「飞书运行时暂停本应用截图」开关默认开启。飞书运行时暂停本应用的截图和快捷键，退出后自动恢复。可在设置里关闭。
 - 不联网：上游的匿名统计和更新检查都已关闭。
 
 ## 构建
@@ -13,10 +13,26 @@
 
 ```bash
 swift build && swift test
-scripts/build.sh            # 生成 dist/FeishuShot.app（ad-hoc 签名）
+scripts/build.sh            # 生成 dist/飞书截图助手.app（ad-hoc 签名）
 ```
 
-首次打开需要在「系统设置 › 隐私与安全性 › 屏幕录制」里允许飞书截图助手。再次打开 App 即可进入设置。
+首次打开会显示使用指引。点击「打开系统设置」，把小窗里的飞书截图助手拖入「隐私与安全性 › 屏幕与系统音频录制」列表。也可以点「+」添加。完成指引后，再次打开 App 即可进入应用设置。
+
+## GitHub Actions
+
+推送到 `main`、创建或更新面向 `main` 的拉取请求时，**macOS Tests** 运行 Swift 测试。
+
+发布 GitHub Release 时，**macOS Signed Build** 会从该 Release 的标签对应提交构建。发布前，将工作流推送到 GitHub，确保发布标签包含工作流，并在 **Settings → Environments** 创建 `macos-release` 环境，添加以下 Secrets。
+
+| Secret | 内容 |
+| --- | --- |
+| `MACOS_CERTIFICATE_BASE64` | 包含私钥的 Developer ID Application `.p12` 文件，Base64 编码 |
+| `MACOS_CERTIFICATE_PASSWORD` | 导出该 `.p12` 时设置的密码 |
+| `APPLE_API_KEY_BASE64` | App Store Connect 团队 API 密钥 `.p8` 文件，Base64 编码 |
+| `APPLE_API_KEY_ID` | 团队 API 密钥的 Key ID |
+| `APPLE_API_ISSUER_ID` | App Store Connect 团队的 Issuer ID |
+
+发布流程会自动签名、公证并校验 Apple Silicon 版 DMG。可在该次运行的 **Artifacts** 下载 `FeishuShot.dmg`，保留期为 14 天。
 
 ## 飞书资源从哪来
 

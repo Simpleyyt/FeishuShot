@@ -226,6 +226,7 @@ class OverlayWindowController {
 
     init(
         postCaptureAction: PostCaptureAction = .edit,
+        initialMode: CaptureMode = .screenshot,
         triggerContext: CaptureTriggerContext = CaptureTriggerContext(source: .programmatic),
         snapshotProvider: ScreenSnapshotProviding = ScreenSnapshotProvider.shared,
         windowSnapshotLoader: @escaping WindowSnapshotLoader = {
@@ -259,6 +260,7 @@ class OverlayWindowController {
         self.suspendedDraft = nil
         self.keepsEditorAcrossSpaces = false
         self.postCaptureAction = postCaptureAction
+        self.captureMode = initialMode
         self.triggerContext = triggerContext
         self.snapshotProvider = snapshotProvider
         self.windowSnapshotLoader = windowSnapshotLoader
@@ -665,8 +667,9 @@ class OverlayWindowController {
             if presetImage == nil, suspendedDraft == nil, postCaptureAction == .edit,
                screen.frame.contains(NSEvent.mouseLocation) || (modeBar == nil && screen == NSScreen.main) {
                 modeBar?.removeFromSuperview()
-                let bar = CaptureModeBar(in: selectionView.bounds)
-                bar.onModeChanged = { [weak self] mode in self?.switchCaptureMode(to: mode) }
+                let bar = CaptureModeBar(in: selectionView.bounds, screen: screen)
+                bar.select(captureMode)
+                bar.onModeChanged = { [weak self] mode in _ = self?.switchCaptureMode(to: mode) }
                 selectionView.addSubview(bar)
                 modeBar = bar
             }
@@ -779,11 +782,7 @@ class OverlayWindowController {
         }
         leftMouseLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             if self?.editController?.isWaitingForWindowCaptureOutput == true { return event }
-            guard self?.editController?.handleCanvasConfirmDoubleClick(event) == true else {
-                return event
-            }
-            self?.editController?.confirmFromKeyboard()
-            return nil
+            return self?.editController?.handleCanvasMouseDown(event) == true ? nil : event
         }
         escGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if self?.editController?.isTextEditing == true {
@@ -808,12 +807,12 @@ class OverlayWindowController {
         }
         mouseMovedLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
             self?.refreshMagnifierLensPanelContent()
-            if event.type == .mouseMoved { self?.refreshMoveCursorAfterDispatch() }
+            if event.type == .mouseMoved { self?.refreshSelectionCursorAfterDispatch() }
             return event
         }
         mouseMovedGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
             self?.refreshMagnifierLensPanelContent()
-            if event.type == .mouseMoved { self?.refreshMoveCursorAfterDispatch() }
+            if event.type == .mouseMoved { self?.refreshSelectionCursorAfterDispatch() }
         }
         rightMouseLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
             if self?.editController?.isTextEditing == true || self?.editController?.shouldPassToolbarContextClick(event) == true {
@@ -830,11 +829,11 @@ class OverlayWindowController {
         }
 
         if presetImage == nil, suspendedDraft == nil {
-            NSCursor.crosshair.push()
+            SelectionView.selectionCrosshairCursor.push()
             cursorWasPushed = true
             claimSelectionKeyboardFocus()
             refreshSelectionCursor()
-            NSCursor.crosshair.set()
+            SelectionView.selectionCrosshairCursor.set()
             // Activate FeishuShot so NSCursor APIs and cursor rects take effect.
             // Without activation, cursor changes from an LSUIElement background
             // app are ignored by WindowServer. The caller (AppDelegate) captures
@@ -867,15 +866,15 @@ class OverlayWindowController {
         targetWindow.makeFirstResponder(targetView)
     }
 
-    private func refreshMoveCursorAfterDispatch() {
+    private func refreshSelectionCursorAfterDispatch() {
         guard let selection = activeSelectionView else { return }
-        // AppKit may deliver a cursor-rect update left over from the previous
-        // handle geometry while dispatching the first move into the interior.
+        // Reapply selection-area cursors after AppKit and canvas tracking
+        // have processed the move, especially when leaving the canvas.
         DispatchQueue.main.async { [weak self, weak selection] in
             guard let selection, self?.activeSelectionView === selection,
                   let window = selection.window, window.isVisible else { return }
             let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
-            selection.setMoveCursorIfNeeded(at: selection.convert(point, from: nil), from: selection)
+            selection.updateCursor(at: selection.convert(point, from: nil))
         }
     }
 
@@ -1522,6 +1521,9 @@ extension OverlayWindowController: SelectionViewDelegate {
         chipWindow = nil
         // Hover highlights on the other displays would otherwise stay on screen next to the new selection.
         for window in windows { (window.contentView as? SelectionView)?.dismissHoverHighlight() }
+        if reason == .existingSelectionAdjustment {
+            editController?.prepareForSelectionAdjustment()
+        }
         // The magnifier belongs to the initial selection gesture only. Once a
         // selection exists, resizing or moving it should preserve the frame's
         // own cursor affordances instead of restoring the startup lens.
@@ -1538,6 +1540,14 @@ extension OverlayWindowController: SelectionViewDelegate {
 
     func selectionDidDoubleClickInsideSelection(inView view: NSView) {
         confirmFromKeyboard()
+    }
+
+    func selectionDidReplace(rect: NSRect, inView view: SelectionView) {
+        editController?.tearDown()
+        editController = nil
+        activeEditorContext = nil
+        view.selectionSizeLabelOverride = nil
+        selectionDidComplete(rect: rect, inView: view, isWindowSelection: false, windowID: nil)
     }
 
     func selectionDidComplete(rect: NSRect, inView view: NSView, isWindowSelection: Bool, windowID: CGWindowID?) {
@@ -1829,15 +1839,21 @@ extension OverlayWindowController: SelectionViewDelegate {
         }
     }
 
-    private func switchCaptureMode(to mode: CaptureMode) {
-        guard captureMode != mode else { return }
+    func selectRecordingMode() -> Bool {
+        guard let modeBar, !modeBar.isHidden else { return false }
+        return switchCaptureMode(to: .recording)
+    }
+
+    private func switchCaptureMode(to mode: CaptureMode) -> Bool {
+        guard captureMode != mode else { return true }
         guard pendingSelection == nil, pendingWindowCapture == nil,
               editController?.canSwitchCaptureMode != false else {
             modeBar?.select(captureMode)
-            return
+            return false
         }
         captureMode = mode
-        guard let request = modeSelection else { return }
+        modeBar?.select(mode)
+        guard let request = modeSelection else { return true }
         editController?.tearDown()
         editController = nil
         activeEditorContext = nil
@@ -1851,14 +1867,14 @@ extension OverlayWindowController: SelectionViewDelegate {
         } else {
             resolveSelectedRegion(request)
         }
+        return true
     }
 
     private func bringModeBarForward(in view: SelectionView) {
         guard let modeBar, !modeBar.isHidden else { return }
         if modeBar.superview !== view {
             modeBar.removeFromSuperview()
-            modeBar.frame.origin = NSPoint(x: floor(view.bounds.midX - modeBar.frame.width / 2),
-                                           y: view.bounds.maxY - 53)
+            modeBar.place(in: view.bounds, screen: view.window?.screen)
         }
         view.addSubview(modeBar, positioned: .above, relativeTo: nil)
     }
@@ -1879,6 +1895,7 @@ extension OverlayWindowController: SelectionViewDelegate {
                     self?.modeControls?.removeFromSuperview()
                     self?.modeControls = nil
                 }
+                text.onCopy = { [weak self] in self?.cancel() }
                 text.onLayoutChanged = { [weak self, weak text] in
                     guard let self, let text, let request = self.modeSelection else { return }
                     self.placeModeControls(text, in: request.selectionView, at: request.rect)

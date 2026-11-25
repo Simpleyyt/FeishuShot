@@ -72,10 +72,10 @@ public final class PermissionFlowController: ObservableObject {
         currentPane = pane
         pendingLaunchSourceFrame = sourceFrameInScreen
         mergeDroppedApps(with: suggestedAppURLs)
-        SystemSettings.open(url: pane.settingsURL)
+        guard SystemSettings.open(url: pane.settingsURL) else { return }
 
+        panel?.orderOut(nil)
         Self.activeController = self
-        showPanel()
         tracker.startTracking()
     }
 
@@ -176,8 +176,8 @@ public final class PermissionFlowController: ObservableObject {
     private func bindTrackerCallbacks() {
         tracker.onFrameChange = { [weak self] frame in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.presentPanel(self.panel, for: frame)
+                guard let self, Self.activeController === self, self.tracker.currentFrame == frame else { return }
+                self.showPanel()
             }
         }
         tracker.onTrackingEnded = { [weak self] in

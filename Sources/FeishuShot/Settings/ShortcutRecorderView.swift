@@ -1,7 +1,7 @@
 import AppKit
 import Carbon
 
-/// Shows the current screenshot shortcut and lets the user record another one.
+/// Shows a capture shortcut and lets the user change it.
 /// While recording, the global hotkey is suspended so the key press is not swallowed.
 final class ShortcutRecorderView: NSStackView {
     private let field = NSTextField(labelWithString: "")
@@ -9,9 +9,13 @@ final class ShortcutRecorderView: NSStackView {
     private let setButton = NSButton()
     private let restoreButton = NSButton()
     private var monitor: Any?
+    private let slot: HotkeyManager.HotkeySlot
+    private let defaultShortcut: (keyCode: UInt32, modifiers: UInt32)
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(slot: HotkeyManager.HotkeySlot, defaultShortcut: (keyCode: UInt32, modifiers: UInt32)) {
+        self.slot = slot
+        self.defaultShortcut = defaultShortcut
+        super.init(frame: .zero)
         orientation = .horizontal
         spacing = 10
         alignment = .centerY
@@ -35,15 +39,20 @@ final class ShortcutRecorderView: NSStackView {
         setButton.bezelStyle = .rounded
         setButton.target = self
         setButton.action = #selector(setClicked)
+        setButton.setAccessibilityIdentifier("feishushot.changeShortcut.\(slot)")
         restoreButton.title = L10n.shortcutRestore
         restoreButton.bezelStyle = .rounded
         restoreButton.target = self
         restoreButton.action = #selector(restoreClicked)
+        restoreButton.setAccessibilityIdentifier("feishushot.resetShortcut.\(slot)")
 
         [fieldBox, setButton, restoreButton].forEach(addArrangedSubview)
         refresh()
         NotificationCenter.default.addObserver(forName: .languageDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.restoreButton.title = L10n.shortcutRestore
+            self?.refresh()
+        }
+        NotificationCenter.default.addObserver(forName: .hotkeyDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.refresh()
         }
     }
@@ -56,9 +65,16 @@ final class ShortcutRecorderView: NSStackView {
     }
 
     private func refresh() {
+        guard monitor == nil else { return }
         setButton.title = L10n.shortcutSet
-        field.stringValue = HotkeyManager.currentDisplayString() ?? ""
-        restoreButton.isHidden = !Defaults.hasCustomScreenshotHotkey
+        let current = ShortcutStore.current(for: slot)
+        field.stringValue = current.map {
+            HotkeyManager.modifierString($0.modifiers) + HotkeyManager.keyString($0.keyCode)
+        } ?? "—"
+        field.toolTip = current == nil && slot == .screenRecording ? L10n.shortcutConflictScreenshot : nil
+        restoreButton.isHidden = !ShortcutStore.hasCustom(slot)
+        setButton.isEnabled = !HotkeyManager.shared.isRecording
+        restoreButton.isEnabled = setButton.isEnabled
     }
 
     @objc private func setClicked() {
@@ -66,7 +82,7 @@ final class ShortcutRecorderView: NSStackView {
             stopRecording()
             return
         }
-        HotkeyManager.shared.beginRecording()
+        guard !HotkeyManager.shared.isRecording else { return }
         setButton.title = L10n.shortcutCancel
         field.stringValue = L10n.shortcutWaiting
         restoreButton.isHidden = true
@@ -85,23 +101,28 @@ final class ShortcutRecorderView: NSStackView {
                 self.alert(L10n.shortcutNeedsModifierTitle, L10n.shortcutNeedsModifier)
                 return nil
             }
-            if let conflict = HotkeyManager.shared.hotkeyConflictMessage(forKeyCode: keyCode, modifiers: modifiers, assigningTo: .screenshot) {
+            if let conflict = self.conflict(keyCode: keyCode, modifiers: modifiers) {
                 self.stopRecording()
                 self.alert(L10n.shortcutConflictTitle, conflict)
                 return nil
             }
-            Defaults.screenshotHotkeyKeyCode = Int(keyCode)
-            Defaults.screenshotHotkeyModifiers = Int(modifiers)
+            ShortcutStore.store(keyCode: keyCode, modifiers: modifiers, for: self.slot)
             self.stopRecording()
             return nil
         }
+        HotkeyManager.shared.beginRecording()
     }
 
     @objc private func restoreClicked() {
-        cancelRecording()
-        Defaults.clearScreenshotHotkey()
-        NotificationCenter.default.post(name: .hotkeyDidChange, object: nil)
-        refresh()
+        if let conflict = conflict(keyCode: defaultShortcut.keyCode, modifiers: defaultShortcut.modifiers) {
+            alert(L10n.shortcutConflictTitle, conflict)
+            return
+        }
+        ShortcutStore.clear(slot)
+    }
+
+    private func conflict(keyCode: UInt32, modifiers: UInt32) -> String? {
+        HotkeyManager.shared.hotkeyConflictMessage(forKeyCode: keyCode, modifiers: modifiers, assigningTo: slot)
     }
 
     private func stopRecording() {

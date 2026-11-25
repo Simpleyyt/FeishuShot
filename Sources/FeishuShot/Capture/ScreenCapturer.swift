@@ -2,6 +2,14 @@ import AppKit
 import ScreenCaptureKit
 
 struct ScreenCapturer {
+    /// Keep selection chrome outside scroll and recording exports.
+    /// Selection coordinates use a top-left origin.
+    static func insetForCaptureChrome(_ selection: CGRect) -> CGRect {
+        guard selection.width > 4, selection.height > 3 else { return selection }
+        return CGRect(x: selection.minX + 2, y: selection.minY + 1,
+                      width: selection.width - 4, height: selection.height - 3)
+    }
+
     /// - Parameter excludingWindowNumbers: window numbers (`NSWindow.windowNumber`)
     ///   to omit from the capture — used so FeishuShot's own scroll-capture chrome
     ///   (e.g. the on-screen hint toast) is never baked into a captured frame.

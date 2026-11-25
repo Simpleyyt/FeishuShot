@@ -13,10 +13,10 @@ enum DebugSnapshots {
         }
         let tag = Defaults.language.lprojName
         DispatchQueue.main.async {
-            for (name, controller) in [("settings", SettingsWindowController.shared as NSWindowController),
-                                       ("onboarding", OnboardingWindowController.shared as NSWindowController)] {
-                controller.window?.orderFrontRegardless()
-                if let view = controller.window?.contentView { write(view, to: out.appendingPathComponent("\(name)-\(tag).png")) }
+            let settings = SettingsWindowController.shared
+            settings.window?.orderFrontRegardless()
+            if let view = settings.window?.contentView {
+                write(view, to: out.appendingPathComponent("settings-\(tag).png"))
             }
             for dark in [false, true] {
                 write(toolbarScene(dark: dark), to: out.appendingPathComponent("toolbar-\(dark ? "dark" : "light").png"))

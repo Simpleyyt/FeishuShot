@@ -95,8 +95,6 @@ enum L10n {
     static var savePathSubtitle: String { s("savePathSubtitle") }
     static var askSaveLocationLabel: String { s("askSaveLocationLabel") }
     static var askSaveLocationHint: String { s("askSaveLocationHint") }
-    static var autoRevealSavedFilesLabel: String { s("autoRevealSavedFilesLabel") }
-    static var autoRevealSavedFilesHint: String { s("autoRevealSavedFilesHint") }
     static var screenshotSavePathLabel: String { s("screenshotSavePathLabel") }
     static var savePathChoose: String { s("savePathChoose") }
     static var savePathReveal: String { s("savePathReveal") }
@@ -112,7 +110,6 @@ enum L10n {
     static var screenshotQualityCompressed: String { s("screenshotQualityCompressed") }
     static var screenshotQualityCompressedHint: String { s("screenshotQualityCompressedHint") }
     static var screenshotQualityCompressingUpload: String { s("screenshotQualityCompressingUpload") }
-    static var screenshotQualityCompressingSave: String { s("screenshotQualityCompressingSave") }
     static var screenshotQualityCompressingClipboard: String { s("screenshotQualityCompressingClipboard") }
     static var screenshotCompressionFailed: String { s("screenshotCompressionFailed") }
 
@@ -572,6 +569,23 @@ struct Defaults {
         defaults.removeObject(forKey: "screenshotHotkeyModifiers")
     }
 
+    static var screenRecordingHotkey: (keyCode: UInt32, modifiers: UInt32)? {
+        get {
+            guard let values = defaults.array(forKey: "screenRecordingHotkey") as? [Int],
+                  values.count == 2,
+                  let keyCode = UInt32(exactly: values[0]),
+                  let modifiers = UInt32(exactly: values[1]) else { return nil }
+            return (keyCode, modifiers)
+        }
+        set {
+            if let shortcut = newValue {
+                defaults.set([Int(shortcut.keyCode), Int(shortcut.modifiers)], forKey: "screenRecordingHotkey")
+            } else {
+                defaults.removeObject(forKey: "screenRecordingHotkey")
+            }
+        }
+    }
+
     static let selectionAspectRatioPresets: [CGFloat] = [
         1.0,
         2.35,
@@ -651,46 +665,16 @@ struct Defaults {
         defaults.removeObject(forKey: "fullScreenScreenshotHotkeyModifiers")
     }
 
-    /// When true (default), screenshot "Save to file" shows a save panel.
-    /// When false, screenshots write straight to `screenshotSaveDirectory`.
-    static var askSaveLocation: Bool {
-        get {
-            if defaults.object(forKey: "askSaveLocation") == nil {
-                return true
-            }
-            return defaults.bool(forKey: "askSaveLocation")
-        }
-        set {
-            defaults.set(newValue, forKey: "askSaveLocation")
-        }
-    }
-
-    static var autoRevealSavedFiles: Bool {
-        get {
-            if defaults.object(forKey: "autoRevealSavedFiles") == nil {
-                return true
-            }
-            return defaults.bool(forKey: "autoRevealSavedFiles")
-        }
-        set {
-            defaults.set(newValue, forKey: "autoRevealSavedFiles")
-        }
-    }
-
     static var defaultScreenshotSaveDirectory: URL {
-        defaultDocumentsDirectory.appendingPathComponent("screenshots", isDirectory: true)
+        FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop", isDirectory: true)
     }
 
-    static var screenshotSaveDirectory: URL {
-        get {
-            normalizedDirectoryURL(
-                defaults.string(forKey: "screenshotSaveDirectory"),
-                fallback: defaultScreenshotSaveDirectory
-            )
-        }
-        set {
-            defaults.set(newValue.standardizedFileURL.path, forKey: "screenshotSaveDirectory")
-        }
+    static var recordingSavePanelDirectory: URL {
+        normalizedDirectoryURL(
+            defaults.string(forKey: "screenshotSaveDirectory"),
+            fallback: defaultDocumentsDirectory.appendingPathComponent("screenshots", isDirectory: true)
+        )
     }
 
     static var screenshotSaveQuality: ScreenshotImageQuality {

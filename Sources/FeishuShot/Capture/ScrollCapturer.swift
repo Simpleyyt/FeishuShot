@@ -18,7 +18,7 @@ final class ScrollCapturer {
     /// Result of a single capture attempt, used by auto-scroll to decide
     /// whether the page kept producing fresh content or has bottomed out.
     enum FrameOutcome {
-        /// A new frame with fresh content was stitched in.
+        /// The latest frame revealed fresh content.
         case appended
         /// The frame was a duplicate, too similar, or failed — no progress.
         case noNewContent
@@ -47,9 +47,8 @@ final class ScrollCapturer {
 
     private var frames: [CapturedFrame] = []
     private var overlaps: [Int] = []
-    /// Manual mode: the newest frame that overlaps the last committed frame reliably but has not advanced far enough
-    /// to be worth committing yet. It is committed as soon as the next frame would be too far away to match.
-    private var pendingFrame: CapturedFrame?
+    /// The latest matched frame, held back until enough new rows have accumulated.
+    private var pendingFrame: (frame: CapturedFrame, edge: StitchEdge, overlap: Int, time: TimeInterval)?
     /// Fetched once; enumerating shareable content on every frame made each capture several times slower.
     private var shareableContent: SCShareableContent?
 
@@ -170,7 +169,12 @@ final class ScrollCapturer {
         else { return }
 
         let candidate = CapturedFrame(image: image, bitmap: bitmap)
-        let known = [pendingFrame, frames.first, frames.last].compactMap { $0 }
+        if let pendingFrame, imagesAreNearlyIdentical(pendingFrame.frame.bitmap, candidate.bitmap) {
+            // Extend the preview when a short scroll settles, even if it moved less than the usual stitch interval.
+            if ProcessInfo.processInfo.systemUptime - pendingFrame.time >= 0.25 { flushPendingFrame() }
+            return
+        }
+        let known = [frames.first, frames.last].compactMap { $0 }
         if known.contains(where: { imagesAreNearlyIdentical($0.bitmap, candidate.bitmap) }) { return }
         placeManualFrame(candidate, allowRetry: true)
     }
@@ -190,7 +194,7 @@ final class ScrollCapturer {
                 commit(candidate, overlap: overlap, edge: edge)
                 pendingFrame = nil
             } else {
-                pendingFrame = candidate
+                pendingFrame = (candidate, edge, overlap, ProcessInfo.processInfo.systemUptime)
             }
             return
         }
@@ -212,10 +216,7 @@ final class ScrollCapturer {
     private func flushPendingFrame() {
         guard let pending = pendingFrame else { return }
         pendingFrame = nil
-        if let (edge, overlap) = manualOverlap(for: pending.bitmap),
-           pending.bitmap.height - overlap >= max(8, pending.bitmap.height / 200) {
-            commit(pending, overlap: overlap, edge: edge)
-        }
+        commit(pending.frame, overlap: pending.overlap, edge: pending.edge)
     }
 
     private func manualOverlap(for candidate: BitmapData) -> (StitchEdge, Int)? {
@@ -357,7 +358,7 @@ final class ScrollCapturer {
 
         let candidateFrame = CapturedFrame(image: image, bitmap: bitmap)
 
-        if let previousFrame = frames.last,
+        if let previousFrame = pendingFrame?.frame ?? frames.last,
            imagesAreNearlyIdentical(previousFrame.bitmap, candidateFrame.bitmap) {
             return .noNewContent
         }
@@ -379,9 +380,13 @@ final class ScrollCapturer {
             return .noNewContent
         }
 
-        frames.append(candidateFrame)
-        overlaps.append(overlap)
-        appendToPreview(candidateFrame.bitmap, overlapPixels: overlap)
+        // Keep the frame budget proportional to captured content, even with small wheel steps.
+        if newRows * 100 >= candidateFrame.bitmap.height * 25 {
+            commit(candidateFrame, overlap: overlap, edge: .bottom)
+            pendingFrame = nil
+        } else {
+            pendingFrame = (candidateFrame, .bottom, overlap, ProcessInfo.processInfo.systemUptime)
+        }
         return .appended
     }
 

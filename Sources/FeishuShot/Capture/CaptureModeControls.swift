@@ -281,11 +281,13 @@ final class CaptureRecordingControls: NSView {
             },
         ]
         let width: CGFloat = 134
-        let left = cursor.frame.midX - (gif.state == .on ? 62 : 28)
+        let left = cursor.frame.midX - (gif.state == .on ? 61 : 28)
         let anchor = convert(NSRect(x: left, y: sender.frame.minY + 5.5, width: width, height: sender.frame.height), to: host)
         setCursorMenuOpen(true)
         CaptureChoiceList.show(choices, anchoredTo: anchor, in: host, prefersAbove: false, width: width,
-                               checkboxes: true) { [weak self] in self?.setCursorMenuOpen(false) }
+                               checkboxes: true, toggleRegion: convert(sender.frame, to: host)) { [weak self] in
+            self?.setCursorMenuOpen(false)
+        }
     }
 
     @objc private func toggleHighlight() {
@@ -410,13 +412,13 @@ final class CaptureTextControls: NSView {
 
     func place(near selection: NSRect, in host: NSView) {
         let available = host.bounds.insetBy(dx: 6, dy: 6)
-        let below = selection.minY - frame.height - 15
-        let y = below >= available.minY ? below : selection.maxY + 15
+        let placeBelow = selection.minY - available.minY >= available.maxY - selection.maxY
+        let y = placeBelow ? selection.minY - frame.height - 15 : selection.maxY + 15
         frame.origin = NSPoint(
             x: min(max(selection.midX - frame.width / 2, available.minX), max(available.minX, available.maxX - frame.width)),
             y: min(max(y, available.minY), max(available.minY, available.maxY - frame.height))
         )
-        pointsAbove = below >= available.minY
+        pointsAbove = placeBelow
         pointerX = min(max(selection.midX - frame.minX, 16), frame.width - 16)
     }
 
@@ -469,11 +471,11 @@ final class CaptureTextControls: NSView {
         scroll.documentView = editor
         addSubview(scroll)
 
-        configure(copyButton, title: L10n.ocrCopy, action: #selector(copyResult), rightEdge: bounds.maxX - 16)
+        configure(copyButton, title: L10n.ocrCopy, action: #selector(copyResult), rightEdge: bounds.maxX - 17)
         configure(editButton, title: Localizer.string("captureOCREdit"), action: #selector(edit),
                   rightEdge: copyButton.frame.minX - 16)
         configure(doneButton, title: Localizer.string("captureOCRDone"), action: #selector(finishEditing),
-                  rightEdge: bounds.maxX - 16)
+                  rightEdge: bounds.maxX - 17)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -527,18 +529,27 @@ final class CaptureTextControls: NSView {
 
     private func display(text: String, loading: Bool) {
         let isEmpty = text.isEmpty
-        let height: CGFloat = isEmpty ? 126 : 230
+        editor.string = text
+        setEditing(false)
+        let height: CGFloat
+        if isEmpty {
+            height = 126
+        } else if let layout = editor.layoutManager, let container = editor.textContainer {
+            layout.ensureLayout(for: container)
+            height = min(360, max(211, 128 + ceil(layout.usedRect(for: container).height)))
+        } else {
+            height = 211
+        }
         if frame.height != height {
             setFrameSize(NSSize(width: frame.width, height: height))
+            layoutTextArea(editing: false)
             onLayoutChanged?()
         }
         placeholder.stringValue = loading ? L10n.ocrRecognizing : L10n.ocrNoText
         placeholder.isHidden = !isEmpty
         scroll.isHidden = isEmpty
-        setEditing(false)
         editButton.isHidden = isEmpty
         copyButton.isHidden = isEmpty
-        editor.string = text
         editor.scrollRangeToVisible(NSRange(location: 0, length: 0))
         needsDisplay = true
     }
@@ -546,7 +557,7 @@ final class CaptureTextControls: NSView {
     private func configure(_ button: NSButton, title: String, action: Selector, rightEdge: CGFloat) {
         let font = NSFont.systemFont(ofSize: 13, weight: .medium)
         let width = max(48, ceil((title as NSString).size(withAttributes: [.font: font]).width) + 22)
-        button.frame = NSRect(x: rightEdge - width, y: 16, width: width, height: 33)
+        button.frame = NSRect(x: rightEdge - width, y: 17, width: width, height: 33)
         button.isBordered = false
         button.wantsLayer = true
         button.layer?.backgroundColor = captureButtonBlue.cgColor
@@ -564,11 +575,16 @@ final class CaptureTextControls: NSView {
         editor.isEditable = editing
         scroll.layer?.borderWidth = editing ? 1 : 0
         scroll.layer?.borderColor = NSColor(white: 0.76, alpha: 1).cgColor
-        scroll.frame = NSRect(x: 16, y: editing ? 73 : 68, width: bounds.width - 32, height: editing ? 96 : 103)
+        layoutTextArea(editing: editing)
         editor.textContainerInset = editing ? NSSize(width: 11, height: 10) : .zero
         copyButton.isHidden = editing
         editButton.isHidden = editing
         doneButton.isHidden = !editing
+    }
+
+    private func layoutTextArea(editing: Bool) {
+        scroll.frame = NSRect(x: 17, y: editing ? 73 : 68, width: bounds.width - 34,
+                              height: max(0, bounds.height - (editing ? 134 : 128)))
     }
 
     @objc private func edit() {

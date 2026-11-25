@@ -23,7 +23,7 @@ final class CaptureChoiceList: NSView {
 
     static func show(_ choices: [Choice], anchoredTo anchor: NSRect,
                      in host: NSView, prefersAbove: Bool, width: CGFloat, checkboxes: Bool = false,
-                     heading: String? = nil, onDismiss: (() -> Void)? = nil) {
+                     heading: String? = nil, toggleRegion: NSRect? = nil, onDismiss: (() -> Void)? = nil) {
         if dismissCurrent() { onDismiss?(); return }
         let padding: CGFloat = checkboxes || heading != nil ? 4 : 6
         let rowHeight: CGFloat = heading == nil ? 37 : 38
@@ -72,8 +72,12 @@ final class CaptureChoiceList: NSView {
         }
         for (index, choice) in choices.enumerated() {
             let row = ChoiceRow(choice: choice, checkboxes: checkboxes, onPress: { [weak list] in
-                list?.close()
-                if let action = choice.action { DispatchQueue.main.async(execute: action) }
+                if checkboxes {
+                    choice.action?()
+                } else {
+                    list?.close()
+                    if let action = choice.action { DispatchQueue.main.async(execute: action) }
+                }
             })
             row.frame = NSRect(x: 5, y: firstChoiceY + CGFloat(index) * rowHeight, width: document.bounds.width - 10, height: rowHeight)
             document.addSubview(row)
@@ -85,6 +89,10 @@ final class CaptureChoiceList: NSView {
         if heading != nil { scroll.flashScrollers() }
         list.mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak list] event in
             guard let list else { return event }
+            if let toggleRegion, event.type == .leftMouseDown, event.window === list.window,
+               let host = list.superview, toggleRegion.contains(host.convert(event.locationInWindow, from: nil)) {
+                return event
+            }
             if event.window !== list.window || !list.bounds.contains(list.convert(event.locationInWindow, from: nil)) {
                 list.close()
             }
@@ -121,7 +129,7 @@ private final class FlippedChoiceView: NSView {
 
 private final class ChoiceRow: NSButton {
     private let onPress: () -> Void
-    private let choice: CaptureChoiceList.Choice
+    private var choice: CaptureChoiceList.Choice
     private let checkboxes: Bool
     private var hovering = false
     private var tracking: NSTrackingArea?
@@ -164,7 +172,7 @@ private final class ChoiceRow: NSButton {
             let rect = NSRect(x: 10, y: bounds.midY - 8, width: 16, height: 16)
             let box = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
             if choice.isChecked {
-                feishuBlue.setFill()
+                captureButtonBlue.setFill()
                 box.fill()
                 FeishuVectorIcon.image("tickWhite", size: 12, color: .white).draw(in: rect.insetBy(dx: 2, dy: 2))
             } else {
@@ -176,10 +184,17 @@ private final class ChoiceRow: NSButton {
                 .draw(in: NSRect(x: bounds.maxX - 17, y: bounds.midY - 6, width: 12, height: 12))
         }
         let title = NSAttributedString(string: choice.title, attributes: [
-            .font: NSFont.systemFont(ofSize: 14), .foregroundColor: ink,
+            .font: NSFont.systemFont(ofSize: checkboxes ? 13 : 14), .foregroundColor: ink,
         ])
         title.draw(at: CGPoint(x: checkboxes ? 35 : 6.5, y: floor(bounds.midY - title.size().height / 2)))
     }
 
-    @objc private func selected() { onPress() }
+    @objc private func selected() {
+        if checkboxes {
+            choice.isChecked.toggle()
+            setAccessibilityValue(NSNumber(value: choice.isChecked))
+            needsDisplay = true
+        }
+        onPress()
+    }
 }

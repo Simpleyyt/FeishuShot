@@ -640,7 +640,6 @@
 "screenshotQualityCompressed" = "Compressed";
 "screenshotQualityCompressedHint" = "Keeps original dimensions and uses local PNG compression";
 "screenshotQualityCompressingUpload" = "Compressing before upload";
-"screenshotQualityCompressingSave" = "Compressing before save";
 "screenshotQualityCompressingClipboard" = "Compressing before copy";
 "screenshotCompressionFailed" = "Image compression failed";
 
@@ -649,8 +648,6 @@
 "savePathSubtitle" = "Default locations for screenshots and recordings";
 "askSaveLocationLabel" = "Ask for save location";
 "askSaveLocationHint" = "Show a save dialog when saving screenshots; turn off to save directly to the screenshot path";
-"autoRevealSavedFilesLabel" = "Show in Finder";
-"autoRevealSavedFilesHint" = "Select the saved screenshot or recording in Finder after a successful save";
 "recordingSavePathLabel" = "Recording save path";
 "recordingSaveFormatSettingLabel" = "Recording format";
 "recordingSystemAudioLabel" = "Record system audio";
@@ -822,3 +819,13 @@
 
 "captureMosaicStrength" = "Blur Strength";
 "captureMosaicBrushSize" = "Brush Size";
+
+"welcomeGuideIntro" = "Allow screen recording to start capturing from the menu bar or with a shortcut.";
+"welcomeGuidePermission" = "Open System Settings, then drag the app from the small window into Screen & System Audio Recording. You can also add it with +. After turning on access, return here and click Reopen App.";
+"screenRecordingRestart" = "Reopen App";
+"screenRecordingRestartFailed" = "Couldn’t reopen the app";
+"welcomeGuidePermissionReady" = "Screen recording is allowed. You can start capturing.";
+"welcomeGuideShortcut" = "Press %@ to capture, or start a capture from the menu bar icon.";
+"welcomeGuideMenu" = "Choose Take Screenshot from the menu bar icon, or set a shortcut in the app’s settings.";
+"pauseCaptureWhenFeishuRuns" = "Pause captures while Feishu is running";
+"welcomeGuideFeishu" = "This switch is on by default. Captures resume when Feishu quits. Turn it off in the app’s settings.";
