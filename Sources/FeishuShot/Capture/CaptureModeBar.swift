@@ -21,12 +21,13 @@ final class CaptureModeBar: NSView {
     private let buttons: [NSButton]
     private let preferredSize: NSSize
     private static let notchGap: CGFloat = 8
-    private var notch: NSRect?
     var onModeChanged: ((CaptureMode) -> Void)?
 
-    init(in bounds: NSRect, screen: NSScreen?) {
-        let notch = Self.notchFrame(on: screen, in: bounds)
-        self.notch = notch
+    convenience init(in bounds: NSRect, screen: NSScreen?) {
+        self.init(in: bounds, notch: Self.notchFrame(on: screen, in: bounds))
+    }
+
+    init(in bounds: NSRect, notch: NSRect?) {
         buttons = CaptureMode.allCases.map { ModeTabButton(title: $0.title, target: nil, action: nil) }
         let font = NSFont.systemFont(ofSize: 18, weight: .medium)
         let widths = CaptureMode.allCases.map {
@@ -43,6 +44,7 @@ final class CaptureModeBar: NSView {
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.8).cgColor
 
         let grip = ToolbarDragHandle(frame: NSRect(x: 11, y: 15, width: 18, height: 18))
+        grip.moveCursor = SelectionView.moveSelectionCursor
         var dragOrigin = frame.origin
         grip.onDragStart = { [weak self] in
             if let self { dragOrigin = self.frame.origin }
@@ -52,7 +54,7 @@ final class CaptureModeBar: NSView {
             let proposed = NSRect(origin: dragOrigin, size: self.frame.size)
                 .offsetBy(dx: delta.width, dy: delta.height)
             let clamped = EditorToolbarPlacement.draggedToolbarRect(proposed, in: host.bounds)
-            self.setFrameOrigin(Self.avoidingNotch(clamped, in: host.bounds, notch: self.notch).origin)
+            self.setFrameOrigin(clamped.origin)
         }
         addSubview(grip)
 
@@ -78,7 +80,7 @@ final class CaptureModeBar: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     func place(in bounds: NSRect, screen: NSScreen?) {
-        notch = Self.notchFrame(on: screen, in: bounds)
+        let notch = Self.notchFrame(on: screen, in: bounds)
         frame = Self.initialFrame(size: preferredSize, in: bounds, notch: notch)
         setBoundsSize(preferredSize)
     }
@@ -97,7 +99,7 @@ final class CaptureModeBar: NSView {
         return avoidingNotch(frame, in: bounds, notch: notch)
     }
 
-    static func avoidingNotch(_ frame: NSRect, in bounds: NSRect, notch: NSRect?) -> NSRect {
+    private static func avoidingNotch(_ frame: NSRect, in bounds: NSRect, notch: NSRect?) -> NSRect {
         guard let notch, frame.intersects(notch) else { return frame }
         let left = notch.minX - notchGap - frame.width
         let right = notch.maxX + notchGap

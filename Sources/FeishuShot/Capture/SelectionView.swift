@@ -569,7 +569,7 @@ class SelectionView: NSView {
             if !NSApp.isActive {
                 NSApp.activate(ignoringOtherApps: true)
             }
-            Self.selectionCrosshairCursor.set()
+            updateCursor(at: point)
             updateWindowHover(with: event)
         } else {
             updateCursor(at: point)
@@ -592,6 +592,11 @@ class SelectionView: NSView {
 
     func updateCursor(at point: NSPoint) {
         guard bounds.contains(point) else { return }
+        if let grip = hitTest(convert(point, to: superview)) as? ToolbarDragHandle,
+           let moveCursor = grip.moveCursor {
+            moveCursor.set()
+            return
+        }
         guard selectionInteractionEnabled else {
             NSCursor.arrow.set()
             return

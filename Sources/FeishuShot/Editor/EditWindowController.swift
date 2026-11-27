@@ -3366,6 +3366,7 @@ final class ToolbarDragHandle: NSView {
     var onDrag: ((CGSize) -> Void)?
     var onDragEnd: (() -> Void)?
     var hoverTip: String?
+    var moveCursor: NSCursor?
 
     private var pressStartLocation: NSPoint?
     private var dragOrigin: NSPoint?
@@ -3388,7 +3389,7 @@ final class ToolbarDragHandle: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        addCursorRect(bounds, cursor: NSCursor.openHand)
+        addCursorRect(bounds, cursor: moveCursor ?? .openHand)
     }
 
     override func updateTrackingAreas() {
@@ -3428,7 +3429,7 @@ final class ToolbarDragHandle: NSView {
         ToolTipWindow.hide()
         pressStartLocation = event.locationInWindow
         isPressed = true
-        NSCursor.closedHand.set()
+        (moveCursor ?? .closedHand).set()
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -3446,7 +3447,7 @@ final class ToolbarDragHandle: NSView {
         if dragOrigin != nil { onDragEnd?() }
         dragOrigin = nil
         isPressed = false
-        NSCursor.openHand.set()
+        (moveCursor ?? .openHand).set()
     }
 
     override func draw(_ dirtyRect: NSRect) {

@@ -538,20 +538,42 @@ final class LogicTests: XCTestCase {
         XCTAssertFalse(besideNotch.intersects(notch))
         XCTAssertTrue(bounds.contains(besideNotch))
 
-        let dragged = centered.offsetBy(dx: 40, dy: 0)
-        let movedRight = CaptureModeBar.avoidingNotch(dragged, in: bounds, notch: notch)
-        XCTAssertEqual(movedRight.minX, notch.maxX + 8)
-        XCTAssertEqual(movedRight.minY, dragged.minY)
-
-        let draggedBelow = centered.offsetBy(dx: 0, dy: -40)
-        XCTAssertEqual(CaptureModeBar.avoidingNotch(draggedBelow, in: bounds, notch: notch), draggedBelow)
-
         let wideSize = NSSize(width: 500, height: 49)
         let compactBar = CaptureModeBar.initialFrame(size: wideSize, in: bounds, notch: notch)
         XCTAssertLessThan(compactBar.width, wideSize.width)
         XCTAssertEqual(compactBar.maxY, centered.maxY)
         XCTAssertFalse(compactBar.intersects(notch))
         XCTAssertTrue(bounds.contains(compactBar))
+    }
+
+    func testCaptureModeBarDragCanCrossNotch() throws {
+        _ = NSApplication.shared
+        let bounds = NSRect(x: 0, y: 0, width: 1800, height: 1000)
+        let notch = NSRect(x: 820, y: 965, width: 160, height: 35)
+        let host = NSView(frame: bounds)
+        let bar = CaptureModeBar(in: bounds, notch: notch)
+        host.addSubview(bar)
+        let grip = try XCTUnwrap(bar.subviews.compactMap { $0 as? ToolbarDragHandle }.first)
+        XCTAssertTrue(grip.moveCursor === SelectionView.moveSelectionCursor)
+        XCTAssertFalse(bar.frame.intersects(notch))
+
+        func mouse(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: x, y: 980), modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+        }
+
+        let start = bar.frame.minX + grip.frame.midX
+        let dragOrigin = start + 1
+        let delta = notch.midX - bar.frame.midX
+        grip.mouseDown(with: try mouse(.leftMouseDown, x: start))
+        grip.mouseDragged(with: try mouse(.leftMouseDragged, x: dragOrigin))
+        grip.mouseDragged(with: try mouse(.leftMouseDragged, x: dragOrigin + delta))
+        grip.mouseUp(with: try mouse(.leftMouseUp, x: dragOrigin + delta))
+
+        XCTAssertEqual(bar.frame.midX, notch.midX)
+        XCTAssertTrue(bar.frame.intersects(notch))
     }
 
     func testRecordingShortcutUsesShiftCommandR() {
