@@ -235,7 +235,6 @@
 "recordingFormatGIF" = "GIF";
 "recordingFormatChoiceTitle" = "녹화 형식 선택";
 "recordingFormatChoiceMessage" = "녹화는 설정된 녹화 폴더에 저장됩니다";
-"screenshotSaved" = "스크린샷이 %@에 저장되었습니다";
 "screenshotSaveFailed" = "스크린샷 저장 실패: %@";
 "recordingStop" = "녹화 중지";
 "recordingPause" = "일시 정지";

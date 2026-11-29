@@ -235,7 +235,6 @@
 "recordingFormatGIF" = "GIF";
 "recordingFormatChoiceTitle" = "録画形式を選択";
 "recordingFormatChoiceMessage" = "録画は設定した録画保存先に保存されます";
-"screenshotSaved" = "スクリーンショットを %@ に保存しました";
 "screenshotSaveFailed" = "スクリーンショットの保存に失敗しました: %@";
 "recordingStop" = "録画を停止";
 "recordingPause" = "一時停止";

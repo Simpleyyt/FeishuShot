@@ -15,25 +15,27 @@ struct ClipboardManager {
     static func copyToClipboard(
         image: NSImage,
         pasteboard: NSPasteboard = .general
-    ) {
+    ) -> Bool {
         pasteboard.clearContents()
 
+        var didCopy = false
         if let pngData = image.pngDataPreservingBacking() {
-            pasteboard.setData(pngData, forType: .png)
+            didCopy = pasteboard.setData(pngData, forType: .png)
         }
-
         if let tiffData = image.tiffDataPreservingBacking() {
-            pasteboard.setData(tiffData, forType: .tiff)
+            didCopy = pasteboard.setData(tiffData, forType: .tiff) || didCopy
         }
+        return didCopy
     }
 
-    static func copyToClipboard(imageOutput: EncodedClipboardImageOutput) {
+    static func copyToClipboard(imageOutput: EncodedClipboardImageOutput) -> Bool {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setData(imageOutput.primary.data, forType: imageOutput.primary.pasteboardType)
+        let didCopyPrimary = pasteboard.setData(imageOutput.primary.data, forType: imageOutput.primary.pasteboardType)
         if let tiffData = imageOutput.tiffData {
-            pasteboard.setData(tiffData, forType: .tiff)
+            return pasteboard.setData(tiffData, forType: .tiff) || didCopyPrimary
         }
+        return didCopyPrimary
     }
 
     static func copyToClipboard(text: String) {

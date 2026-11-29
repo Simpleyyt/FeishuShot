@@ -236,7 +236,6 @@
 "recordingFormatGIF" = "GIF";
 "recordingFormatChoiceTitle" = "Choose Recording Format";
 "recordingFormatChoiceMessage" = "The recording will be saved to the configured recording folder";
-"screenshotSaved" = "Screenshot saved to %@";
 "screenshotSaveFailed" = "Screenshot save failed: %@";
 "recordingStop" = "Stop Recording";
 "recordingPause" = "Pause";

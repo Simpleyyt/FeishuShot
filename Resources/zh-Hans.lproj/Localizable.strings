@@ -208,7 +208,7 @@
 "dragToRecordAspect" = "点击窗口或拖动以录制 · 框选 %@（R）";
 
 /* Toast */
-"copiedToClipboard" = "已添加到剪贴板";
+"copiedToClipboard" = "已复制到剪贴板";
 "mergedLongScreenshot" = "已合并长截图";
 "autoScrollPermissionNeeded" = "长截图需要辅助功能权限，请在系统设置 → 隐私与安全性 → 辅助功能中授权 飞书截图助手";
 "cropLongScreenshotHint" = "拖动上下边裁剪长图，回车或点对勾确认";
@@ -236,7 +236,6 @@
 "recordingFormatGIF" = "GIF";
 "recordingFormatChoiceTitle" = "选择录制格式";
 "recordingFormatChoiceMessage" = "录制会保存到设置里的录制保存路径";
-"screenshotSaved" = "截图已保存到 %@";
 "screenshotSaveFailed" = "截图保存失败: %@";
 "recordingStop" = "停止录制";
 "recordingPause" = "暂停";

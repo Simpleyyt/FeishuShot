@@ -1840,8 +1840,6 @@ class EditWindowController {
             case .success(let output):
                 do {
                     try output.data.write(to: destination, options: .atomic)
-                    let directoryPath = SaveDestination.displayPath(destination.deletingLastPathComponent())
-                    ToastWindow.show(message: L10n.screenshotSaved(to: directoryPath), on: targetScreen)
                 } catch {
                     ToastWindow.show(
                         message: L10n.screenshotSaveFailed(error.localizedDescription),
@@ -2390,15 +2388,13 @@ class EditWindowController {
         return true
     }
 
-    /// Handle clicks before AppKit can resign the active label field and
+    /// Handle clicks before AppKit can resign the active text field and
     /// dispatch the same click to the canvas as a new annotation.
     func handleCanvasMouseDown(_ event: NSEvent) -> Bool {
         guard let canvasView, let hostSelectionView else { return false }
 
         guard !isScrollCaptureBusy,
               !isCropping,
-              hostSelectionView.selectionLocked,
-              hostSelectionView.selectionInteractionEnabled,
               event.window === hostSelectionView.window
         else {
             canvasView.discardPotentialConfirmDoubleClick()
@@ -2413,10 +2409,18 @@ class EditWindowController {
 
         let hostPoint = hostSelectionView.convert(event.locationInWindow, from: nil)
         let hitView = hostSelectionView.hitTest(hostPoint)
-        if hitView === canvasView, canvasView.finishLabelEditingOnCanvasClick(at: canvasPoint) {
+        let canConfirmDoubleClick = hostSelectionView.selectionLocked && hostSelectionView.selectionInteractionEnabled
+        if hitView === canvasView,
+           canvasView.finishTextEditingOnCanvasClick(
+               at: canvasPoint, beginsConfirmDoubleClick: canConfirmDoubleClick && event.clickCount == 1
+           ) {
             return true
         }
 
+        guard canConfirmDoubleClick else {
+            canvasView.discardPotentialConfirmDoubleClick()
+            return false
+        }
         if event.clickCount >= 2 {
             guard canvasView.handlePotentialConfirmDoubleClick(
                 clickCount: event.clickCount, at: canvasPoint

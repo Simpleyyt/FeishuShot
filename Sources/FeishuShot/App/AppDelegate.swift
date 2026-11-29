@@ -300,8 +300,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .failure:
                     ToastWindow.show(message: L10n.screenshotCompressionFailed, duration: 3.0)
                 case .success(let output):
-                    ClipboardManager.copyToClipboard(imageOutput: output)
-                    ToastWindow.show()
+                    if ClipboardManager.copyToClipboard(imageOutput: output) {
+                        ToastWindow.showClipboardSuccess()
+                    }
                 }
             }
         }

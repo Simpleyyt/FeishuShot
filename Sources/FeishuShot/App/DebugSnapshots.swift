@@ -18,6 +18,8 @@ enum DebugSnapshots {
             if let view = settings.window?.contentView {
                 write(view, to: out.appendingPathComponent("settings-\(tag).png"))
             }
+            let copied = ToastContentView(message: L10n.copiedToClipboard, style: .clipboardSuccess)
+            write(copied, to: out.appendingPathComponent("clipboard-success.png"))
             for dark in [false, true] {
                 write(toolbarScene(dark: dark), to: out.appendingPathComponent("toolbar-\(dark ? "dark" : "light").png"))
             }

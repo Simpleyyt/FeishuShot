@@ -240,9 +240,6 @@ enum L10n {
     // Microphone permission row
     static var microphonePermission: String { s("microphonePermission") }
     static var microphoneDescription: String { s("microphoneDescription") }
-    static func screenshotSaved(to path: String) -> String {
-        String(format: s("screenshotSaved"), path)
-    }
     static func screenshotSaveFailed(_ message: String) -> String {
         String(format: s("screenshotSaveFailed"), message)
     }

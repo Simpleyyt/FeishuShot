@@ -1285,9 +1285,8 @@ final class PinContentView: NSView, NSDraggingSource {
     }
 
     private func copyPinnedImage() {
-        guard let image else { return }
-        ClipboardManager.copyToClipboard(image: image)
-        ToastWindow.show()
+        guard let image, ClipboardManager.copyToClipboard(image: image) else { return }
+        ToastWindow.showClipboardSuccess(on: window?.screen)
     }
 
     private func beginPinnedImageDrag(with event: NSEvent) {

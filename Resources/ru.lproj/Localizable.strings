@@ -235,7 +235,6 @@
 "recordingFormatGIF" = "GIF";
 "recordingFormatChoiceTitle" = "Выберите формат записи";
 "recordingFormatChoiceMessage" = "Запись будет сохранена в заданную папку записей";
-"screenshotSaved" = "Снимок сохранён в %@";
 "screenshotSaveFailed" = "Не удалось сохранить снимок: %@";
 "recordingStop" = "Остановить запись";
 "recordingPause" = "Пауза";
