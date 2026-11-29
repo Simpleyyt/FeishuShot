@@ -5,13 +5,12 @@ name: macOS Signed Build
     types: [published]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   sign:
     runs-on: macos-26
     timeout-minutes: 60
-    environment: macos-release
 
     steps:
       - name: Check out source
@@ -33,7 +32,7 @@ jobs:
         run: |
           for name in MACOS_CERTIFICATE_BASE64 MACOS_CERTIFICATE_PASSWORD APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
             if [[ -z "${!name}" ]]; then
-              echo "::error::Missing macos-release secret: $name"
+              echo "::error::Missing repository Actions secret: $name"
               exit 1
             fi
           done
@@ -79,3 +78,9 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+
+      - name: Attach the signed disk image to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" dist/FeishuShot.dmg --repo "$GITHUB_REPOSITORY"

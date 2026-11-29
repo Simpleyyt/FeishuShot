@@ -90,14 +90,24 @@ scripts/build.sh --dmg
 
 推送到 `main` 或创建、更新面向 `main` 的拉取请求时，[macOS Tests](.github/workflows/macos-build.yml) 运行 Swift 测试。
 
-发布 GitHub Release 时，[macOS Signed Build](.github/workflows/macos-sign.yml) 从该标签对应的提交构建 Apple Silicon 版 DMG，并自动签名、公证和校验。仓库的 **Settings → Environments** 需要配置 `macos-release` 环境和以下 Secrets。
+发布 GitHub Release 时，[macOS Signed Build](.github/workflows/macos-sign.yml) 从该标签对应的提交构建 Apple Silicon 版 DMG，并自动签名、公证和校验。在仓库 **Settings → Secrets and variables → Actions** 的 **Repository secrets** 下添加以下五项。
 
 - `MACOS_CERTIFICATE_BASE64` 为含私钥的 Developer ID Application `.p12` 文件，使用 Base64 编码。
 - `MACOS_CERTIFICATE_PASSWORD` 为导出 `.p12` 时设置的密码。
 - `APPLE_API_KEY_BASE64` 为 App Store Connect 团队 API 密钥 `.p8` 文件，使用 Base64 编码。
 - `APPLE_API_KEY_ID` 和 `APPLE_API_ISSUER_ID` 分别为团队 API 密钥的 Key ID 和团队的 Issuer ID。
 
-从该次运行的 **Artifacts** 下载 `FeishuShot.dmg`，保留期为 14 天。
+两个文件可以在仓库根目录中通过终端直接编码并上传。将示例路径换成自己的本地文件路径。
+
+```bash
+base64 -i "/path/to/DeveloperID.p12" | gh secret set MACOS_CERTIFICATE_BASE64
+base64 -i "/path/to/AuthKey_KEYID.p8" | gh secret set APPLE_API_KEY_BASE64
+gh secret set MACOS_CERTIFICATE_PASSWORD
+gh secret set APPLE_API_KEY_ID
+gh secret set APPLE_API_ISSUER_ID
+```
+
+配置完成后，在 **Releases** 中发布包含该工作流的版本标签。Release 发布后才会触发构建；签名、公证和校验通过后，`FeishuShot.dmg` 会出现在该 Release 的 **Assets** 中。Actions 运行页也保留安装包 14 天。
 
 </details>
 
