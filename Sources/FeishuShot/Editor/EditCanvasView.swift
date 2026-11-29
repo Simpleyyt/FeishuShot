@@ -634,9 +634,8 @@ class EditCanvasView: NSView {
     /// canvas. Returns `true` only for the second click after restoring the
     /// pre-gesture state.
     ///
-    /// Existing text annotations keep their established double-click-to-edit
-    /// behavior. Selection handles and action buttons also remain ordinary
-    /// editor controls rather than screenshot-confirm targets.
+    /// A committed annotation can be part of the double-click target.
+    /// Text editors, selection handles, and action buttons keep their own gestures.
     func handlePotentialConfirmDoubleClick(clickCount: Int, at point: NSPoint) -> Bool {
         if clickCount == 1 {
             confirmDoubleClickBaseline = nil
@@ -644,10 +643,6 @@ class EditCanvasView: NSView {
                   hitTestSelectionHandle(at: point) == nil,
                   hitTestSelectionAction(at: point) == nil
             else {
-                return false
-            }
-            if let index = hitTestAnnotation(at: point),
-               annotations[index] is TextAnnotation {
                 return false
             }
             confirmDoubleClickBaseline = restorableState()
