@@ -250,6 +250,47 @@ final class LogicTests: XCTestCase {
         }
     }
 
+    func testDoubleClickOnCommittedTextConfirmsScreenshot() throws {
+        _ = NSApplication.shared
+
+        for tool in [EditTool.text, .label] {
+            let canvas = EditCanvasView(frame: NSRect(x: 0, y: 0, width: 500, height: 300))
+            canvas.activeTool = tool
+
+            func click(at point: NSPoint) throws {
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try XCTUnwrap(NSEvent.mouseEvent(
+                        with: type, location: point, modifierFlags: [], timestamp: 0,
+                        windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                    ))
+                }
+                canvas.mouseDown(with: try event(.leftMouseDown))
+                canvas.mouseUp(with: try event(.leftMouseUp))
+            }
+
+            try click(at: NSPoint(x: 45, y: 75))
+            let field = try XCTUnwrap(canvas.subviews.compactMap { $0 as? EditableTextField }.first)
+            let annotationPoint = NSPoint(x: field.frame.minX + 6, y: field.frame.midY)
+            field.stringValue = "双击复制"
+            XCTAssertFalse(canvas.handlePotentialConfirmDoubleClick(clickCount: 1, at: annotationPoint))
+            XCTAssertFalse(canvas.handlePotentialConfirmDoubleClick(clickCount: 2, at: annotationPoint))
+            XCTAssertTrue(canvas.isTextEditing)
+
+            XCTAssertTrue(canvas.finishTextEditingOnCanvasClick(
+                at: NSPoint(x: 290, y: 200), beginsConfirmDoubleClick: true
+            ))
+            try click(at: annotationPoint)
+            let selection = try XCTUnwrap(canvas.selectedAnnotation as? TextAnnotation)
+            XCTAssertEqual(selection.text, "双击复制")
+
+            XCTAssertFalse(canvas.handlePotentialConfirmDoubleClick(clickCount: 1, at: annotationPoint))
+            try click(at: annotationPoint)
+            XCTAssertTrue(canvas.handlePotentialConfirmDoubleClick(clickCount: 2, at: annotationPoint))
+            XCTAssertFalse(canvas.isTextEditing)
+            XCTAssertEqual((canvas.selectedAnnotation as? TextAnnotation)?.text, "双击复制")
+        }
+    }
+
     func testAnnotatedSelectionStaysInPlaceAndCanOnlyBeReplacedWithoutDrawingTool() throws {
         _ = NSApplication.shared
         let view = SelectionView(frame: NSRect(x: 0, y: 0, width: 600, height: 500))
