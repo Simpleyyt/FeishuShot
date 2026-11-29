@@ -25,7 +25,7 @@
 
 ## 安装
 
-GitHub Release 提供 **Apple Silicon 版安装包**，需要 **macOS 14 或更新版本**。安装包已通过 Developer ID 签名和 Apple 公证。当前仓库为私有，下载时请登录有访问权限的 GitHub 账号。[查看 Release 与版本说明](https://github.com/Simpleyyt/FeishuShot/releases/latest)
+GitHub Release 提供 **Apple Silicon 版安装包**，需要 **macOS 14 或更新版本**。安装包已通过 Developer ID 签名和 Apple 公证。[查看 Release 与版本说明](https://github.com/Simpleyyt/FeishuShot/releases/latest)
 
 1. 下载并打开 [FeishuShot.dmg](https://github.com/Simpleyyt/FeishuShot/releases/latest/download/FeishuShot.dmg)，把「飞书截图助手」拖到「应用程序」，再从「应用程序」启动。
 2. 在首次运行指引中点「打开系统设置」，进入「隐私与安全性」下的「屏幕与系统音频录制」。将小窗里的应用图标拖入授权列表，或点「+」从「应用程序」中添加，然后打开开关。
