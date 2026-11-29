@@ -236,7 +236,6 @@
 "recordingFormatGIF" = "GIF";
 "recordingFormatChoiceTitle" = "選擇錄製格式";
 "recordingFormatChoiceMessage" = "錄製會儲存到設定的錄製儲存路徑";
-"screenshotSaved" = "截圖已儲存到 %@";
 "screenshotSaveFailed" = "截圖儲存失敗：%@";
 "recordingStop" = "停止錄製";
 "recordingPause" = "暫停";

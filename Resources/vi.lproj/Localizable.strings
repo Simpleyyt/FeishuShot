@@ -235,7 +235,6 @@
 "recordingFormatGIF" = "GIF";
 "recordingFormatChoiceTitle" = "Chọn định dạng bản ghi";
 "recordingFormatChoiceMessage" = "Bản ghi sẽ được lưu vào thư mục ghi đã đặt";
-"screenshotSaved" = "Đã lưu ảnh chụp vào %@";
 "screenshotSaveFailed" = "Lưu ảnh chụp thất bại: %@";
 "recordingStop" = "Dừng ghi";
 "recordingPause" = "Tạm dừng";

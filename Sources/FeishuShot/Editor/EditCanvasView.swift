@@ -2397,11 +2397,15 @@ class EditCanvasView: NSView {
         activeTextField != nil
     }
 
-    func finishLabelEditingOnCanvasClick(at point: NSPoint) -> Bool {
-        guard let field = activeTextField, field.isPinnedLabel, !field.frame.contains(point) else { return false }
+    func finishTextEditingOnCanvasClick(at point: NSPoint, beginsConfirmDoubleClick: Bool) -> Bool {
+        guard let field = activeTextField, !field.frame.contains(point) else { return false }
         discardPotentialConfirmDoubleClick()
         field.commit()
         selectedIndex = nil
+        if beginsConfirmDoubleClick {
+            // Preserve the newly committed text if the next click copies the capture.
+            _ = handlePotentialConfirmDoubleClick(clickCount: 1, at: point)
+        }
         return true
     }
 

@@ -30,26 +30,26 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.4</string>
+	<string>0.1.5</string>
 	<key>CFBundleVersion</key>
-	<string>5</string>
+	<string>6</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>FeishuShot adds a camera inset when you turn it on for a local recording.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 ntfstool.com. MIT License</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>FeishuShot uses the microphone when you turn it on for a local recording.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>FeishuShot captures the screen area you select and saves recordings locally.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>FeishuShot uses the microphone when you turn it on for a local recording.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>FeishuShot adds a camera inset when you turn it on for a local recording.</string>
 </dict>
 </plist>

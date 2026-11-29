@@ -194,15 +194,16 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(toolbar.frame, clamped)
     }
 
-    func testOutsideClickFinishesLabelBeforeAnotherClickCreatesOne() throws {
+    func testOutsideClickFinishesTextOrLabelBeforeAnotherClickCreatesOne() throws {
         _ = NSApplication.shared
 
-        for text in ["", "标签"] {
+        let cases: [(EditTool, String)] = [(.text, ""), (.text, "文字"), (.label, ""), (.label, "标签")]
+        for (tool, text) in cases {
             let canvas = EditCanvasView(frame: NSRect(x: 0, y: 0, width: 500, height: 300))
-            canvas.activeTool = .label
+            canvas.activeTool = tool
 
             func click(at point: NSPoint) throws {
-                guard !canvas.finishLabelEditingOnCanvasClick(at: point) else { return }
+                guard !canvas.finishTextEditingOnCanvasClick(at: point, beginsConfirmDoubleClick: true) else { return }
                 func event(_ type: NSEvent.EventType) throws -> NSEvent {
                     try XCTUnwrap(NSEvent.mouseEvent(
                         with: type, location: point, modifierFlags: [], timestamp: 0,
@@ -216,7 +217,9 @@ final class LogicTests: XCTestCase {
             try click(at: NSPoint(x: 45, y: 75))
             let field = try XCTUnwrap(canvas.subviews.compactMap { $0 as? EditableTextField }.first)
             field.stringValue = text
-            XCTAssertFalse(canvas.finishLabelEditingOnCanvasClick(at: NSPoint(x: field.frame.midX, y: field.frame.midY)))
+            XCTAssertFalse(canvas.finishTextEditingOnCanvasClick(
+                at: NSPoint(x: field.frame.midX, y: field.frame.midY), beginsConfirmDoubleClick: true
+            ))
             XCTAssertTrue(canvas.isTextEditing)
 
             let nextPoint = NSPoint(x: 280, y: 190)
@@ -226,6 +229,15 @@ final class LogicTests: XCTestCase {
 
             try click(at: nextPoint)
             XCTAssertTrue(canvas.isTextEditing)
+
+            let nextField = try XCTUnwrap(canvas.subviews.compactMap { $0 as? EditableTextField }.first)
+            nextField.stringValue = "双击后也要保留"
+            let confirmPoint = NSPoint(x: 140, y: 240)
+            XCTAssertTrue(canvas.finishTextEditingOnCanvasClick(at: confirmPoint, beginsConfirmDoubleClick: true))
+            XCTAssertTrue(canvas.handlePotentialConfirmDoubleClick(clickCount: 2, at: confirmPoint))
+            XCTAssertFalse(canvas.isTextEditing)
+            XCTAssertTrue(canvas.undo())
+            XCTAssertEqual(canvas.hasCommittedAnnotations, !text.isEmpty)
         }
     }
 

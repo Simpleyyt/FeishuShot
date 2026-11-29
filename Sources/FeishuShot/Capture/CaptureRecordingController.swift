@@ -399,6 +399,7 @@ final class CaptureRecordingController: NSObject {
                 if try await saveRecording(file) { return }
             case .clipboard:
                 try copyRecordingFile(file)
+                ToastWindow.showClipboardSuccess(on: screen)
                 return
             }
         }

@@ -19,15 +19,27 @@ class ToastWindow: NSPanel {
     /// point — used to place the hint in the middle of a selection. Otherwise
     /// the toast is centered on `screen`.
     static func show(
-        message: String = L10n.copiedToClipboard,
+        message: String,
         on screen: NSScreen? = nil,
         topAnchor: NSPoint? = nil,
         centerAnchor: NSPoint? = nil,
         duration: TimeInterval = 1.5
     ) {
+        present(ToastContentView(message: message), on: screen, topAnchor: topAnchor,
+                centerAnchor: centerAnchor, duration: duration)
+    }
+
+    static func showClipboardSuccess(on screen: NSScreen? = nil) {
+        present(ToastContentView(message: L10n.copiedToClipboard, style: .clipboardSuccess),
+                on: screen, topAnchor: nil, centerAnchor: nil, duration: 1.5)
+    }
+
+    private static func present(
+        _ view: NSView, on screen: NSScreen?, topAnchor: NSPoint?, centerAnchor: NSPoint?, duration: TimeInterval
+    ) {
         current?.orderOut(nil)
 
-        let toast = ToastWindow(message: message)
+        let toast = ToastWindow(content: view)
         current = toast
 
         if let anchor = topAnchor {
@@ -95,16 +107,9 @@ class ToastWindow: NSPanel {
         return true
     }
 
-    private init(message: String) {
-        // Measure text to size the chip
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12, weight: .medium)
-        ]
-        let textSize = message.size(withAttributes: attrs)
-        let size = NSSize(width: textSize.width + 24, height: 32)
-
+    private init(content: NSView) {
         super.init(
-            contentRect: NSRect(origin: .zero, size: size),
+            contentRect: content.bounds,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -118,17 +123,33 @@ class ToastWindow: NSPanel {
         sharingType = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        let toastView = ToastContentView(frame: NSRect(origin: .zero, size: size), message: message)
-        contentView = toastView
+        contentView = content
     }
 }
 
-private class ToastContentView: NSView {
-    private let message: String
+final class ToastContentView: NSView {
+    enum Style {
+        case standard
+        case clipboardSuccess
+    }
 
-    init(frame: NSRect, message: String) {
+    private let message: String
+    private let style: Style
+    private let font: NSFont
+    private static let successBackground = NSColor(srgbRed: 224 / 255, green: 249 / 255, blue: 222 / 255, alpha: 1)
+    private static let successBorder = NSColor(srgbRed: 62 / 255, green: 141 / 255, blue: 65 / 255, alpha: 1)
+    private static let successBadge = NSColor(srgbRed: 47 / 255, green: 162 / 255, blue: 72 / 255, alpha: 1)
+    private static let successText = NSColor(srgbRed: 31 / 255, green: 35 / 255, blue: 41 / 255, alpha: 1)
+
+    init(message: String, style: Style = .standard) {
         self.message = message
-        super.init(frame: frame)
+        self.style = style
+        let success = style == .clipboardSuccess
+        let font = NSFont.systemFont(ofSize: success ? 14 : 12, weight: success ? .semibold : .medium)
+        self.font = font
+        let textWidth = ceil(message.size(withAttributes: [.font: font]).width)
+        let size = NSSize(width: textWidth + (success ? 68 : 24), height: success ? 56 : 32)
+        super.init(frame: NSRect(origin: .zero, size: size))
     }
 
     required init?(coder: NSCoder) {
@@ -136,25 +157,46 @@ private class ToastContentView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8)
-        AdaptiveChrome.floatingBackground.setFill()
+        let success = style == .clipboardSuccess
+        let inset: CGFloat = success ? 0.5 : 1
+        let radius: CGFloat = success ? 6 : 8
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: radius, yRadius: radius)
+        (success ? Self.successBackground : AdaptiveChrome.floatingBackground).setFill()
         path.fill()
 
-        AdaptiveChrome.border.setStroke()
-        path.lineWidth = 0.5
+        (success ? Self.successBorder : AdaptiveChrome.border).setStroke()
+        path.lineWidth = success ? 0.75 : 0.5
         path.stroke()
 
+        if success {
+            drawSuccessBadge()
+        }
         let attrs: [NSAttributedString.Key: Any] = [
-            .foregroundColor: NSColor.labelColor,
-            .font: NSFont.systemFont(ofSize: 12, weight: .medium)
+            .foregroundColor: success ? Self.successText : NSColor.labelColor,
+            .font: font
         ]
         let size = message.size(withAttributes: attrs)
-        let textRect = NSRect(
-            x: (bounds.width - size.width) / 2,
-            y: (bounds.height - size.height) / 2,
-            width: size.width,
-            height: size.height
+        let textOrigin = NSPoint(
+            x: success ? 45 : (bounds.width - size.width) / 2,
+            y: (bounds.height - size.height) / 2
         )
-        message.draw(in: textRect, withAttributes: attrs)
+        message.draw(at: textOrigin, withAttributes: attrs)
+    }
+
+    private func drawSuccessBadge() {
+        let diameter: CGFloat = 15
+        let badge = NSRect(x: 21, y: (bounds.height - diameter) / 2, width: diameter, height: diameter)
+        Self.successBadge.setFill()
+        NSBezierPath(ovalIn: badge).fill()
+
+        let check = NSBezierPath()
+        check.move(to: NSPoint(x: badge.midX - 2.8, y: badge.midY))
+        check.line(to: NSPoint(x: badge.midX - 0.8, y: badge.midY - 2))
+        check.line(to: NSPoint(x: badge.midX + 3.1, y: badge.midY + 1.9))
+        check.lineWidth = 1.4
+        check.lineCapStyle = .round
+        check.lineJoinStyle = .round
+        NSColor.white.setStroke()
+        check.stroke()
     }
 }
