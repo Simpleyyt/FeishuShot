@@ -250,6 +250,49 @@ final class LogicTests: XCTestCase {
         }
     }
 
+    func testDoubleClickOnBlankCanvasAfterTextEditingConfirmsScreenshot() throws {
+        _ = NSApplication.shared
+
+        for tool in [EditTool.text, .label] {
+            let canvas = EditCanvasView(frame: NSRect(x: 0, y: 0, width: 500, height: 300))
+            canvas.activeTool = tool
+
+            func click(at point: NSPoint) throws {
+                XCTAssertFalse(canvas.handlePotentialConfirmDoubleClick(clickCount: 1, at: point))
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try XCTUnwrap(NSEvent.mouseEvent(
+                        with: type, location: point, modifierFlags: [], timestamp: 0,
+                        windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                    ))
+                }
+                canvas.mouseDown(with: try event(.leftMouseDown))
+                canvas.mouseUp(with: try event(.leftMouseUp))
+            }
+
+            try click(at: NSPoint(x: 45, y: 75))
+            let field = try XCTUnwrap(canvas.subviews.compactMap { $0 as? EditableTextField }.first)
+            field.stringValue = "保留这一段"
+            XCTAssertTrue(canvas.finishTextEditingOnCanvasClick(
+                at: NSPoint(x: 290, y: 155), beginsConfirmDoubleClick: true
+            ))
+            XCTAssertFalse(canvas.isTextEditing)
+
+            let blank = NSPoint(x: 220, y: 210)
+            try click(at: blank)
+            XCTAssertTrue(canvas.isTextEditing)
+            XCTAssertTrue(canvas.handlePotentialConfirmDoubleClick(clickCount: 2, at: blank))
+            XCTAssertFalse(canvas.isTextEditing)
+            XCTAssertTrue(canvas.hasCommittedAnnotations)
+
+            try click(at: blank)
+            let anotherField = try XCTUnwrap(canvas.subviews.compactMap { $0 as? EditableTextField }.first)
+            anotherField.stringValue = "正在输入"
+            XCTAssertFalse(canvas.handlePotentialConfirmDoubleClick(clickCount: 2, at: blank))
+            XCTAssertTrue(canvas.isTextEditing)
+            XCTAssertEqual(anotherField.liveEditorText, "正在输入")
+        }
+    }
+
     func testDoubleClickOnCommittedTextConfirmsScreenshot() throws {
         _ = NSApplication.shared
 

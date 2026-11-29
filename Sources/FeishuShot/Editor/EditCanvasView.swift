@@ -584,6 +584,7 @@ class EditCanvasView: NSView {
     /// second click confirms the screenshot, restore this state first so that
     /// the double-click gesture itself never changes the copied image.
     private var confirmDoubleClickBaseline: RestorableState?
+    private weak var confirmDoubleClickTextField: EditableTextField?
     /// Stash for drag-style operations and text edits — captured before the
     /// mutation begins, then either committed (drag actually moved / text
     /// edit produced a change) or discarded (just a click / cancel).
@@ -638,7 +639,7 @@ class EditCanvasView: NSView {
     /// Text editors, selection handles, and action buttons keep their own gestures.
     func handlePotentialConfirmDoubleClick(clickCount: Int, at point: NSPoint) -> Bool {
         if clickCount == 1 {
-            confirmDoubleClickBaseline = nil
+            discardPotentialConfirmDoubleClick()
             guard activeTextField == nil,
                   hitTestSelectionHandle(at: point) == nil,
                   hitTestSelectionAction(at: point) == nil
@@ -651,16 +652,22 @@ class EditCanvasView: NSView {
 
         guard clickCount >= 2 else { return false }
         let baseline = confirmDoubleClickBaseline
-        confirmDoubleClickBaseline = nil
-        // The first click may have opened a text field. Let AppKit handle
-        // the second click inside the editor without confirming the capture.
-        guard activeTextField == nil, let baseline else { return false }
+        let newField = confirmDoubleClickTextField
+        discardPotentialConfirmDoubleClick()
+        guard let baseline else { return false }
+        if let activeTextField {
+            // A single click can open an empty editor before AppKit reports
+            // the second click. Leave pre-existing editors and typed text alone.
+            guard activeTextField === newField, activeTextField.liveEditorText.isEmpty else { return false }
+            activeTextField.cancel()
+        }
         restoreState(baseline)
         return true
     }
 
     func discardPotentialConfirmDoubleClick() {
         confirmDoubleClickBaseline = nil
+        confirmDoubleClickTextField = nil
     }
 
     private func apply(_ snapshot: EditorSnapshot) {
@@ -1604,6 +1611,9 @@ class EditCanvasView: NSView {
                     hasCallout: currentTextCallout,
                     calloutTip: calloutTip
                 )
+            }
+            if confirmDoubleClickBaseline != nil, !pending.wasEditing {
+                confirmDoubleClickTextField = activeTextField
             }
             return
         }

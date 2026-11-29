@@ -2410,6 +2410,12 @@ class EditWindowController {
         let hostPoint = hostSelectionView.convert(event.locationInWindow, from: nil)
         let hitView = hostSelectionView.hitTest(hostPoint)
         let canConfirmDoubleClick = hostSelectionView.selectionLocked && hostSelectionView.selectionInteractionEnabled
+        if canConfirmDoubleClick, event.clickCount >= 2,
+           canvasView.handlePotentialConfirmDoubleClick(clickCount: event.clickCount, at: canvasPoint) {
+            confirmFromKeyboard()
+            return true
+        }
+
         if hitView === canvasView,
            canvasView.finishTextEditingOnCanvasClick(
                at: canvasPoint, beginsConfirmDoubleClick: canConfirmDoubleClick && event.clickCount == 1
@@ -2417,19 +2423,7 @@ class EditWindowController {
             return true
         }
 
-        guard canConfirmDoubleClick else {
-            canvasView.discardPotentialConfirmDoubleClick()
-            return false
-        }
-        if event.clickCount >= 2 {
-            guard canvasView.handlePotentialConfirmDoubleClick(
-                clickCount: event.clickCount, at: canvasPoint
-            ) else { return false }
-            confirmFromKeyboard()
-            return true
-        }
-
-        guard event.clickCount == 1 else {
+        guard canConfirmDoubleClick, event.clickCount == 1 else {
             canvasView.discardPotentialConfirmDoubleClick()
             return false
         }
