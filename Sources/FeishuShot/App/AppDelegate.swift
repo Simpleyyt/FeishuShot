@@ -289,6 +289,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let finalImage = finalImage {
             SurvivalReporter.shared.count("capture")
             let quality = Defaults.screenshotClipboardQuality
+            let mouseLocation = NSEvent.mouseLocation
+            let toastScreen = NSScreen.screens.first { $0.frame.contains(mouseLocation) } ?? NSScreen.main
             if quality.usesLossyCompression {
                 ToastWindow.show(message: L10n.screenshotQualityCompressingClipboard, duration: 600)
             }
@@ -301,7 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ToastWindow.show(message: L10n.screenshotCompressionFailed, duration: 3.0)
                 case .success(let output):
                     if ClipboardManager.copyToClipboard(imageOutput: output) {
-                        ToastWindow.showClipboardSuccess()
+                        ToastWindow.showClipboardSuccess(on: toastScreen)
                     }
                 }
             }
