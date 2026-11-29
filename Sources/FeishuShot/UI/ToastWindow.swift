@@ -30,8 +30,16 @@ class ToastWindow: NSPanel {
     }
 
     static func showClipboardSuccess(on screen: NSScreen? = nil) {
-        present(ToastContentView(message: L10n.copiedToClipboard, style: .clipboardSuccess),
-                on: screen, topAnchor: nil, centerAnchor: nil, duration: 1.5)
+        let view = ToastContentView(message: L10n.copiedToClipboard, style: .clipboardSuccess)
+        let center = (screen ?? NSScreen.main).map {
+            clipboardSuccessCenter(in: $0.frame, toastHeight: view.bounds.height)
+        }
+        present(view, on: screen, topAnchor: nil, centerAnchor: center, duration: 1.5)
+    }
+
+    static func clipboardSuccessCenter(in screenFrame: NSRect, toastHeight: CGFloat) -> NSPoint {
+        let topInset: CGFloat = 95
+        return NSPoint(x: screenFrame.midX, y: screenFrame.maxY - topInset - toastHeight / 2)
     }
 
     private static func present(

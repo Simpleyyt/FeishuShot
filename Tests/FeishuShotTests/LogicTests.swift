@@ -157,6 +157,15 @@ final class LogicTests: XCTestCase {
         }
     }
 
+    func testClipboardSuccessToastIsCenteredNearTheTopOfItsDisplay() {
+        let display = NSRect(x: -1440, y: 180, width: 1440, height: 900)
+        let toastHeight: CGFloat = 56
+        let center = ToastWindow.clipboardSuccessCenter(in: display, toastHeight: toastHeight)
+
+        XCTAssertEqual(center.x, display.midX)
+        XCTAssertEqual(display.maxY - (center.y + toastHeight / 2), 95)
+    }
+
     func testDraggedToolbarStaysPutWhenTheSelectionMoves() throws {
         _ = NSApplication.shared
         let bounds = CGRect(x: 0, y: 0, width: 1600, height: 900)
