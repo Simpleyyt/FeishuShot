@@ -9,6 +9,11 @@
 </p>
 
 <p align="center">
+  <strong><a href="https://github.com/Simpleyyt/FeishuShot/releases/latest/download/FeishuShot.dmg">下载 FeishuShot.dmg</a></strong><br>
+  Apple Silicon · macOS 14 或更新版本
+</p>
+
+<p align="center">
   <a href="#安装">安装</a> · <a href="#功能与用法">功能与用法</a> · <a href="#开发与构建">开发与构建</a>
 </p>
 
@@ -20,16 +25,18 @@
 
 ## 安装
 
-需要 **macOS 14 或更新版本**。[从源码构建安装包](#开发与构建)。
+GitHub Release 提供 **Apple Silicon 版安装包**，需要 **macOS 14 或更新版本**。安装包已通过 Developer ID 签名和 Apple 公证。当前仓库为私有，下载时请登录有访问权限的 GitHub 账号。[查看 Release 与版本说明](https://github.com/Simpleyyt/FeishuShot/releases/latest)
 
-1. 打开 `FeishuShot.dmg`，将「飞书截图助手」拖到「应用程序」，然后从「应用程序」启动。
+1. 下载并打开 [FeishuShot.dmg](https://github.com/Simpleyyt/FeishuShot/releases/latest/download/FeishuShot.dmg)，把「飞书截图助手」拖到「应用程序」，再从「应用程序」启动。
 2. 在首次运行指引中点「打开系统设置」，进入「隐私与安全性」下的「屏幕与系统音频录制」。将小窗里的应用图标拖入授权列表，或点「+」从「应用程序」中添加，然后打开开关。
 3. 如果系统要求重新启动，可以回到引导页点「重新打开应用」。普通截图只需屏幕录制权限，麦克风和摄像头在启用相应录屏选项时才需要授权。
 
-<details>
-<summary>覆盖安装后需要重新授权？</summary>
+Intel Mac 或需要自行编译时，见 [开发与构建](#开发与构建)。
 
-本地构建默认使用临时签名，覆盖安装后可能需要重新授权。遇到旧条目无法识别新版时，先移除旧条目，再从「应用程序」添加当前版本。使用同一开发者团队的 Developer ID 签名发布，可以让更新继续使用原有的签名身份。
+<details>
+<summary>从本地测试版升级后需要重新授权？</summary>
+
+本地构建默认使用临时签名。从临时签名版换成正式签名的 Release 时，macOS 可能要求重新授权一次。遇到旧条目无法识别新版时，先移除旧条目，再从「应用程序」添加当前版本。后续 Release 使用同一开发者团队的 Developer ID 签名时，可以延续原有的签名身份。
 
 </details>
 
@@ -107,7 +114,7 @@ gh secret set APPLE_API_KEY_ID
 gh secret set APPLE_API_ISSUER_ID
 ```
 
-配置完成后，在 **Releases** 中发布包含该工作流的版本标签。Release 发布后才会触发构建；签名、公证和校验通过后，`FeishuShot.dmg` 会出现在该 Release 的 **Assets** 中。Actions 运行页也保留安装包 14 天。
+配置完成后，在 **Releases** 中发布一个 Release，选择包含该工作流的版本标签。发布后会自动构建。签名、公证和校验通过后，`FeishuShot.dmg` 会出现在该 Release 的 **Assets** 中。Actions 运行页也保留安装包 14 天。
 
 </details>
 
