@@ -653,12 +653,13 @@ final class LogicTests: XCTestCase {
 
     func testScrollControlsStayTogetherNearDisplayEdges() throws {
         _ = NSApplication.shared
-        let available = NSRect(x: 6, y: 6, width: 600, height: 440)
         let controls = CaptureScrollControls {}
         let buttons = controls.subviews.compactMap { $0 as? NSButton }
         XCTAssertEqual(buttons.count, 2)
         let start = try XCTUnwrap(buttons.first)
         let help = try XCTUnwrap(buttons.last)
+        let wideWidth = start.frame.width + 2 * help.frame.width + 80
+        let available = NSRect(x: 6, y: 6, width: wideWidth + 160, height: 440)
 
         for x in [available.minX, available.maxX - 30] {
             let narrow = NSRect(x: x, y: 12, width: 30, height: 120)
@@ -670,7 +671,7 @@ final class LogicTests: XCTestCase {
             XCTAssertGreaterThan(controls.frame.minY, narrow.maxY)
         }
 
-        let wide = NSRect(x: 100, y: 160, width: 400, height: 160)
+        let wide = NSRect(x: available.minX + 80, y: 160, width: wideWidth, height: 160)
         controls.place(near: wide, in: available)
         XCTAssertEqual(controls.frame.minX + start.frame.midX, wide.midX, accuracy: 0.5)
         XCTAssertEqual(controls.frame.maxX, wide.maxX, accuracy: 0.5)
