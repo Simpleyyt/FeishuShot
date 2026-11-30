@@ -68,11 +68,12 @@ enum DebugSnapshots {
               let scroll = view.subviews.first(where: { $0 is NSScrollView }) as? NSScrollView,
               let document = scroll.documentView else { return }
 
-        write(view, to: directory.appendingPathComponent("scroll-help-top.png"))
+        let windowChrome = view.superview ?? view
+        write(windowChrome, to: directory.appendingPathComponent("scroll-help-top.png"))
         let bottom = max(0, document.bounds.height - scroll.contentSize.height)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: bottom))
         scroll.reflectScrolledClipView(scroll.contentView)
-        write(view, to: directory.appendingPathComponent("scroll-help-bottom.png"))
+        write(windowChrome, to: directory.appendingPathComponent("scroll-help-bottom.png"))
     }
 
     private static func toolbarScene(dark: Bool, options: (ToolbarItemID, NSView & PointedEditorOptions)? = nil) -> NSView {

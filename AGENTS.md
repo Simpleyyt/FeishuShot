@@ -31,3 +31,18 @@ SwiftPM, no third-party code except the vendored PermissionFlow.
 - The drag grip moves the toolbar without moving the selection. Labels use a coloured pin and a dark text bubble.
 - Watermarks preview live and are rendered into the exported image. The toolbar and its tool options were compared
   with Feishu 8.6.20; the full annotation editing and export shortcuts still need end-to-end comparison.
+
+### Live Feishu screenshot shortcut
+- Desktop Computer Use app approval and macOS permission for a CLI process to post keyboard events are separate.
+  With explicit approval for the CLI action, running outside the shell sandbox and passing
+  `CGPreflightPostEventAccess()` allowed the CLI to send ⇧⌘A to the installed Feishu app (`com.electron.lark`).
+  Bring that app to the foreground and verify it is still frontmost immediately before sending the shortcut.
+- Verify that Feishu owns the shortcut. FeishuShot normally yields to Feishu, but the user's shortcut settings
+  can change which app responds.
+- The capture overlay can belong to a Feishu helper process. One successful attempt showed a screen-sized
+  Feishu-related window at layer 201. Monitoring only the main app PID missed it.
+- The overlay is transient. Send the shortcut, watch for the overlay, and take the approved capture in one
+  operation when possible. A successful key send alone does not prove the overlay appeared.
+- A live 2× capture of the Chinese scroll screenshot help showed an untitled macOS title bar, a persistent
+  right scrollbar, and a return button at the bottom of the scrollable document. Compare both the top and the
+  bottom at the same display scale when changing this panel.

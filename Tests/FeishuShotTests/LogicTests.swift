@@ -721,6 +721,14 @@ final class LogicTests: XCTestCase {
         XCTAssertTrue(startButton.isEnabled)
         XCTAssertTrue(window.childWindows?.isEmpty ?? true)
         XCTAssertEqual(selection.currentSelectionRect, rect)
+
+        helpButton.performClick(nil)
+        let reopenedPanel = try XCTUnwrap(window.childWindows?.first as? ScrollCaptureHelpPanel)
+        XCTAssertNotNil(reopenedPanel.standardWindowButton(.closeButton))
+        reopenedPanel.performClose(nil)
+        XCTAssertFalse(controls.isShowingHelp)
+        XCTAssertTrue(startButton.isEnabled)
+        XCTAssertEqual(selection.currentSelectionRect, rect)
     }
 
     func testScrollHelpShowsAllIllustrationsAndReturnButtonInOneDocument() throws {
