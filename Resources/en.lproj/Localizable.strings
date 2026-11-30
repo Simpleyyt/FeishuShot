@@ -210,7 +210,7 @@
 /* Toast */
 "copiedToClipboard" = "Copied to clipboard";
 "mergedLongScreenshot" = "Long screenshot merged";
-"autoScrollPermissionNeeded" = "Scroll capture needs Accessibility access — grant FeishuShot in System Settings → Privacy & Security → Accessibility";
+"autoScrollPermissionNeeded" = "Auto-scroll needs Accessibility access — grant FeishuShot in System Settings → Privacy & Security → Accessibility.";
 "cropLongScreenshotHint" = "Drag the top/bottom edges to crop — press Enter or tap ✓";
 "scrollCaptureHint" = "Press any key to finish scrolling";
 "scrollCaptureManualHint" = "Scroll slowly and steadily, then press any key or click the green button to finish";
@@ -796,7 +796,15 @@
 "captureRecordingNoOutput" = "No recording could be exported.";
 "captureOCREdit" = "Edit";
 "captureOCRDone" = "Done";
-"captureScrollHelp" = "Help";
+"captureScrollHelp" = "Need help?";
+"captureScrollGuideTitle" = "How to capture a scrollshot";
+"captureScrollGuideRegionTitle" = "How to select an area for a scrolling screenshot?";
+"captureScrollGuideRegionDetail" = "The selected area should have contents that can be scrolled. Please try to avoid scrollbars, floating contents, animations or videos.";
+"captureScrollGuideScrollTitle" = "Slowly scroll up or down to capture a scrollshot";
+"captureScrollGuideScrollDetail" = "Please don't scroll too fast, and keep it steady during the process. Scroll vertically, and try not to zigzag.";
+"captureScrollGuideFinishTitle" = "After the screenshot is done, you can copy, download or edit the image";
+"captureScrollGuideFinishDetail" = "Click on \"✓\" to copy the screenshot to clipboard.Click on Download to save the screenshot to your device. If you want to edit the image, click on Edit.";
+"captureScrollGuideBack" = "Back to Scrollshot";
 "captureRecordingFormat" = "Format";
 
 "captureScrollRunning" = "Scroll slowly, or click Auto Scroll to begin.";

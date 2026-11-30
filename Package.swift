@@ -28,6 +28,7 @@ let package = Package(
             ],
             path: "Sources/FeishuShot",
             exclude: ["App/Info.plist"],
+            resources: [.copy("Resources/ScrollCaptureHelp")],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("AVFoundation"),

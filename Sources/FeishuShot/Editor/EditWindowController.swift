@@ -1569,8 +1569,8 @@ class EditWindowController {
             resumeManualScroll(capturer)
             return
         }
-        guard AutoScroller.isPermitted else {
-            AutoScroller.requestPermission()
+        guard AppPermissions.accessibilityGranted else {
+            AppPermissions.requestAccessibilityPermission()
             ToastWindow.show(message: L10n.autoScrollPermissionNeeded, on: screen)
             return
         }
@@ -3607,21 +3607,6 @@ private final class ScrollCaptureControlWindow: NSPanel {
     func dismiss() {
         orderOut(nil)
         contentView = nil
-    }
-}
-
-private final class CenteredScrollActionButton: NSButton {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let ink = NSColor(srgbRed: 0.12, green: 0.14, blue: 0.17, alpha: 1)
-        let text = NSAttributedString(string: title, attributes: [
-            .font: font ?? NSFont.systemFont(ofSize: 14), .foregroundColor: ink,
-        ])
-        let span = 14 + 6 + text.size().width
-        let x = floor(bounds.midX - span / 2)
-        image?.draw(in: NSRect(x: x, y: bounds.midY - 7, width: 14, height: 14))
-        text.draw(at: NSPoint(x: x + 20, y: floor(bounds.midY - text.size().height / 2)))
     }
 }
 

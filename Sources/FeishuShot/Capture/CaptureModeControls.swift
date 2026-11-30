@@ -39,14 +39,14 @@ final class CaptureScrollControls: NSView {
     private let onStart: () -> Void
     private let startButton: NSButton
     private let helpButton: NSButton
-    private let help = NSPopover()
+    private var help: ScrollCaptureHelpPanel?
 
     init(onStart: @escaping () -> Void) {
         self.onStart = onStart
         let font = NSFont.systemFont(ofSize: 14, weight: .medium)
         startButton = Self.makeButton(title: Localizer.string("captureScrollStart"), font: font)
         helpButton = Self.makeButton(title: Localizer.string("captureScrollHelp"), font: font,
-                                     icon: FeishuVectorIcon.toolbarImage("longScreenshotHelp", size: 19))
+                                     icon: FeishuVectorIcon.toolbarImage("longScreenshotHelp", size: 18))
         super.init(frame: NSRect(x: 0, y: 0, width: 0, height: 44))
         startButton.target = self
         startButton.action = #selector(start)
@@ -58,11 +58,27 @@ final class CaptureScrollControls: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    func fit(to width: CGFloat) {
-        let minimum = startButton.frame.width + 2 * (helpButton.frame.width + 12)
-        setFrameSize(NSSize(width: max(width, minimum), height: 44))
-        startButton.frame.origin.x = floor((frame.width - startButton.frame.width) / 2)
-        helpButton.frame.origin.x = frame.width - helpButton.frame.width
+    func place(near selection: NSRect, in available: NSRect) {
+        let startWidth = startButton.frame.width
+        let helpWidth = helpButton.frame.width
+        let gap: CGFloat = 12
+        let height = startButton.frame.height
+        let minimumWidth = startWidth + gap + helpWidth
+        let keepsStartCentered = selection.width >= startWidth + 2 * (helpWidth + gap)
+        let preferredWidth = keepsStartCentered ? (selection.width + startWidth) / 2 : minimumWidth
+        let width = max(minimumWidth, min(preferredWidth, available.width))
+        let preferredX = selection.midX - (keepsStartCentered ? startWidth : width) / 2
+        let below = selection.minY - height - gap
+        let above = selection.maxY + gap
+        let spaceBelow = selection.minY - available.minY
+        let spaceAbove = available.maxY - selection.maxY
+        let preferredY = below >= available.minY || spaceBelow >= spaceAbove ? below : above
+        frame = NSRect(
+            x: min(max(preferredX, available.minX), max(available.minX, available.maxX - width)),
+            y: min(max(preferredY, available.minY), max(available.minY, available.maxY - height)),
+            width: width, height: height
+        )
+        helpButton.frame.origin.x = width - helpWidth
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -70,37 +86,84 @@ final class CaptureScrollControls: NSView {
         return hit === self ? nil : hit
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { dismissHelp(restoreFocus: false) }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    var isShowingHelp: Bool { help != nil }
+
+    func isHelpWindow(_ window: NSWindow?) -> Bool {
+        guard let help else { return false }
+        return window === help
+    }
+
+    @discardableResult
+    func dismissHelp(restoreFocus: Bool = true) -> Bool {
+        guard let help else { return false }
+        self.help = nil
+        startButton.isEnabled = true
+        startButton.needsDisplay = true
+        let parent = help.parent
+        parent?.removeChildWindow(help)
+        help.close()
+        if restoreFocus, parent?.isVisible == true {
+            parent?.makeKey()
+        }
+        return true
+    }
+
     private static func makeButton(title: String, font: NSFont, icon: NSImage? = nil) -> NSButton {
-        let button = CaptureModeButton(title: title, target: nil, action: nil)
+        let button = CenteredScrollActionButton(title: title, target: nil, action: nil)
         let textWidth = ceil((title as NSString).size(withAttributes: [.font: font]).width)
-        button.frame = NSRect(x: 0, y: 0, width: textWidth + (icon == nil ? 24 : 52), height: 44)
+        let iconWidth = icon.map { $0.size.width + 6 } ?? 0
+        let width = max(icon == nil ? 0 : 80, textWidth + iconWidth + 24)
+        button.frame = NSRect(x: 0, y: 0, width: width, height: 44)
         button.isBordered = false
         button.wantsLayer = true
         button.layer?.cornerRadius = 8
         button.layer?.backgroundColor = NSColor.white.cgColor
+        button.font = font
         button.image = icon
-        if icon != nil { button.imagePosition = .imageLeading }
-        button.attributedTitle = NSAttributedString(string: title, attributes: [
-            .font: font, .foregroundColor: NSColor(srgbRed: 0.12, green: 0.14, blue: 0.17, alpha: 1),
-        ])
         return button
     }
 
     @objc private func start() {
-        help.close()
+        dismissHelp()
         onStart()
     }
 
     @objc private func showHelp() {
-        let controller = NSViewController()
-        controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 78))
-        let hint = NSTextField(wrappingLabelWithString: L10n.scrollCaptureManualHint)
-        hint.frame = controller.view.bounds.insetBy(dx: 14, dy: 10)
-        hint.font = .systemFont(ofSize: 13)
-        controller.view.addSubview(hint)
-        help.contentViewController = controller
-        help.behavior = .transient
-        help.show(relativeTo: helpButton.bounds, of: helpButton, preferredEdge: .maxY)
+        guard help == nil, let parent = window else { return }
+        let dialog = ScrollCaptureHelpPanel(in: parent.frame) { [weak self] in self?.dismissHelp() }
+        help = dialog
+        startButton.isEnabled = false
+        startButton.needsDisplay = true
+        parent.addChildWindow(dialog, ordered: .above)
+        dialog.makeKeyAndOrderFront(nil)
+        NSCursor.arrow.set()
+    }
+}
+
+final class CenteredScrollActionButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let text = NSAttributedString(string: title, attributes: [
+            .font: font ?? NSFont.systemFont(ofSize: 14),
+            .foregroundColor: isEnabled ? toolbarIconGray : captureDisabledIcon,
+        ])
+        let iconSize = image?.size ?? .zero
+        let leading = image == nil ? 0 : iconSize.width + 6
+        let x = floor(bounds.midX - (leading + text.size().width) / 2)
+        image?.draw(in: NSRect(x: x, y: bounds.midY - iconSize.height / 2,
+                               width: iconSize.width, height: iconSize.height))
+        text.draw(at: NSPoint(x: x + leading, y: floor(bounds.midY - text.size().height / 2)))
     }
 }
 

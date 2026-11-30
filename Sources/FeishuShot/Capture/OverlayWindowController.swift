@@ -713,6 +713,13 @@ class OverlayWindowController {
             if let window = event.window, window is NSSavePanel || window.sheetParent != nil {
                 return event
             }
+            if let scroll = self?.modeControls as? CaptureScrollControls, scroll.isShowingHelp {
+                if event.keyCode == 53 {
+                    scroll.dismissHelp()
+                    return nil
+                }
+                return scroll.isHelpWindow(event.window) ? event : nil
+            }
             if event.keyCode == 53, CaptureChoiceList.dismissCurrent() { return nil }
             let textControls = (self?.modeControls as? CaptureTextControls) ?? self?.editController?.textControls
             if textControls?.ownsFirstResponder(in: event.window ?? NSApp.keyWindow) == true,
@@ -781,6 +788,9 @@ class OverlayWindowController {
             return event
         }
         leftMouseLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            if let scroll = self?.modeControls as? CaptureScrollControls, scroll.isShowingHelp {
+                return scroll.isHelpWindow(event.window) ? event : nil
+            }
             if self?.editController?.isWaitingForWindowCaptureOutput == true { return event }
             return self?.editController?.handleCanvasMouseDown(event) == true ? nil : event
         }
@@ -872,7 +882,8 @@ class OverlayWindowController {
         // have processed the move, especially when leaving the canvas.
         DispatchQueue.main.async { [weak self, weak selection] in
             guard let selection, self?.activeSelectionView === selection,
-                  let window = selection.window, window.isVisible else { return }
+                  let window = selection.window, window.isVisible,
+                  (self?.modeControls as? CaptureScrollControls)?.isShowingHelp != true else { return }
             let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
             selection.updateCursor(at: selection.convert(point, from: nil))
         }
@@ -1919,16 +1930,12 @@ extension OverlayWindowController: SelectionViewDelegate {
             return
         }
         let bounds = view.bounds.insetBy(dx: 6, dy: 6)
-        (controls as? CaptureScrollControls)?.fit(to: selection.width)
-        let size = controls.frame.size
-        let y: CGFloat
-        if captureMode == .scroll {
-            let gap: CGFloat = 12
-            let below = selection.minY - size.height - gap
-            y = below >= bounds.minY ? below : selection.maxY + gap
-        } else {
-            y = selection.midY - size.height / 2 + 0.5
+        if let scroll = controls as? CaptureScrollControls {
+            scroll.place(near: selection, in: bounds)
+            return
         }
+        let size = controls.frame.size
+        let y = selection.midY - size.height / 2 + 0.5
         controls.frame.origin = NSPoint(
             x: min(max(selection.midX - size.width / 2, bounds.minX), max(bounds.minX, bounds.maxX - size.width)),
             y: min(max(y, bounds.minY), max(bounds.minY, bounds.maxY - size.height))

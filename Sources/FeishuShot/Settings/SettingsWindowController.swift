@@ -17,6 +17,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let pauseForFeishuSwitch = NSSwitch()
     private let permissionLabel = NSTextField(labelWithString: "")
     private let permissionButton = NSButton()
+    private let accessibilityStatus = NSTextField(labelWithString: "")
+    private let accessibilityButton = NSButton()
     private lazy var permissionRestartButton = NSButton(title: L10n.screenRecordingRestart, target: self,
                                                          action: #selector(restartAfterPermissionChange))
     private let launchAtLoginSwitch = NSSwitch()
@@ -94,6 +96,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let permissionControls = NSStackView(views: [permissionRestartButton, permissionButton])
         permissionControls.spacing = 8
 
+        accessibilityStatus.font = .systemFont(ofSize: 11)
+        accessibilityButton.title = L10n.wxOpenSystemSettings
+        accessibilityButton.bezelStyle = .rounded
+        accessibilityButton.target = self
+        accessibilityButton.action = #selector(openAccessibilitySettings)
+        accessibilityButton.setAccessibilityLabel("\(L10n.wxOpenSystemSettings): \(L10n.accessibilityPermission)")
+
         launchAtLoginSwitch.target = self
         launchAtLoginSwitch.action = #selector(launchAtLoginChanged)
         launchAtLoginSwitch.setAccessibilityLabel(L10n.launchAtLogin)
@@ -120,8 +129,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             row(L10n.showMenuBarIcon, control: menuBarSwitch),
             row(L10n.languageHeader, control: languagePopup),
         ]))
-        page.addArrangedSubview(section(L10n.permissionsHeader, symbol: "lock.shield", rows: [
+        page.addArrangedSubview(section(L10n.settingsTabPermissions, symbol: "lock.shield", rows: [
             row(L10n.screenRecordingPermission, detail: permissionLabel, control: permissionControls),
+            row(L10n.accessibilityPermission, detail: accessibilityStatus, control: accessibilityButton),
         ]))
         page.addArrangedSubview(footer())
 
@@ -275,6 +285,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         permissionLabel.textColor = granted ? .secondaryLabelColor : .systemOrange
         permissionButton.isHidden = granted
         permissionRestartButton.isHidden = granted
+
+        let accessibilityGranted = AppPermissions.accessibilityGranted
+        if accessibilityGranted { AppPermissions.closeAccessibilityGuide() }
+        let status = accessibilityGranted ? L10n.permissionGranted : L10n.permissionNotGranted
+        accessibilityStatus.stringValue = "\(L10n.scrollCaptureAutoScroll) · \(status)"
+        accessibilityStatus.textColor = accessibilityGranted ? .secondaryLabelColor : .systemOrange
+        accessibilityButton.isHidden = accessibilityGranted
     }
 
     @objc private func pauseForFeishuChanged() {
@@ -284,6 +301,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func openPermissionSettings() {
         AppPermissions.openScreenRecordingSettings()
+    }
+
+    @objc private func openAccessibilitySettings() {
+        AppPermissions.openAccessibilitySettings()
     }
 
     @objc private func restartAfterPermissionChange() {

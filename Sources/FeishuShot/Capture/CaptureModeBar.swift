@@ -13,8 +13,13 @@ enum CaptureMode: Int, CaseIterable {
     }
 }
 
-private final class ModeTabButton: NSButton {
+final class ModeTabButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
 }
 
 final class CaptureModeBar: NSView {

@@ -19,15 +19,6 @@ final class AutoScroller {
         case finished
     }
 
-    /// Auto-scroll posts events into other apps, which requires the process to
-    /// be trusted for Accessibility. Without it, posting silently no-ops.
-    static var isPermitted: Bool { AXIsProcessTrusted() }
-
-    static func requestPermission() {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-    }
-
     private let location: CGPoint           // global CG coords (top-left origin)
     private let blockingRect: CGRect        // global CG coords; manual input here is dropped
     private let controlRect: CGRect?

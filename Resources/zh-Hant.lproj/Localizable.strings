@@ -210,7 +210,7 @@
 /* Toast */
 "copiedToClipboard" = "已複製到剪貼簿";
 "mergedLongScreenshot" = "已合併長截圖";
-"autoScrollPermissionNeeded" = "長截圖需要「輔助使用」權限，請在「系統設定 → 隱私權與安全性 → 輔助使用」中允許 飛書截圖助手";
+"autoScrollPermissionNeeded" = "自動捲動需要輔助使用權限。請在「系統設定 → 隱私權與安全性 → 輔助使用」中允許飛書截圖助手。";
 "cropLongScreenshotHint" = "拖曳上下邊緣裁切長截圖，按 Enter 或點一下 ✓ 確認";
 "scrollCaptureHint" = "按任意鍵結束捲動";
 "scrollCaptureManualHint" = "請勻速、緩慢捲動頁面，結束後按任意鍵或點一下綠色按鈕";
@@ -797,6 +797,14 @@
 "captureOCREdit" = "編輯";
 "captureOCRDone" = "完成";
 "captureScrollHelp" = "說明";
+"captureScrollGuideTitle" = "如何捲動截圖";
+"captureScrollGuideRegionTitle" = "捲動截圖時，如何選擇截圖區域？";
+"captureScrollGuideRegionDetail" = "截圖區域應只包含可捲動的內容，盡量避開捲軸、固定內容、動畫或影片。";
+"captureScrollGuideScrollTitle" = "緩慢向上或向下捲動，截取需要的內容";
+"captureScrollGuideScrollDetail" = "手動捲動時請平穩地垂直捲動。開始截圖後，也可點擊「自動捲動」。自動捲動需要 macOS 的輔助使用權限。";
+"captureScrollGuideFinishTitle" = "捲動截圖完成後，可複製、下載或編輯圖片";
+"captureScrollGuideFinishDetail" = "點擊「✓」將長圖複製到剪貼簿。也可以點擊「下載」儲存圖片，或點擊「編輯」繼續處理。";
+"captureScrollGuideBack" = "回到捲動截圖";
 "captureRecordingFormat" = "選擇格式";
 
 "captureRecordingCamera" = "相機";

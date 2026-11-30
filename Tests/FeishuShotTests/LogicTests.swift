@@ -651,6 +651,106 @@ final class LogicTests: XCTestCase {
         XCTAssertTrue(bounds.contains(compactBar))
     }
 
+    func testScrollControlsStayTogetherNearDisplayEdges() throws {
+        _ = NSApplication.shared
+        let available = NSRect(x: 6, y: 6, width: 600, height: 440)
+        let controls = CaptureScrollControls {}
+        let buttons = controls.subviews.compactMap { $0 as? NSButton }
+        XCTAssertEqual(buttons.count, 2)
+        let start = try XCTUnwrap(buttons.first)
+        let help = try XCTUnwrap(buttons.last)
+
+        for x in [available.minX, available.maxX - 30] {
+            let narrow = NSRect(x: x, y: 12, width: 30, height: 120)
+            controls.place(near: narrow, in: available)
+            XCTAssertTrue(available.contains(controls.frame))
+            XCTAssertTrue(controls.bounds.contains(start.frame))
+            XCTAssertTrue(controls.bounds.contains(help.frame))
+            XCTAssertGreaterThan(help.frame.minX, start.frame.maxX)
+            XCTAssertGreaterThan(controls.frame.minY, narrow.maxY)
+        }
+
+        let wide = NSRect(x: 100, y: 160, width: 400, height: 160)
+        controls.place(near: wide, in: available)
+        XCTAssertEqual(controls.frame.minX + start.frame.midX, wide.midX, accuracy: 0.5)
+        XCTAssertEqual(controls.frame.maxX, wide.maxX, accuracy: 0.5)
+        XCTAssertLessThan(controls.frame.maxY, wide.minY)
+    }
+
+    func testScrollHelpCentersOnCaptureWindowAndReturnsToTheSameSelection() throws {
+        _ = NSApplication.shared
+        let overlayFrame = NSRect(x: 10, y: 24, width: 1000, height: 700)
+        let window = NSWindow(contentRect: overlayFrame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let selection = SelectionView(frame: NSRect(origin: .zero, size: overlayFrame.size))
+        let rect = NSRect(x: 50, y: 130, width: 400, height: 210)
+        selection.updateSelectionRect(rect)
+        window.contentView = selection
+        let controls = CaptureScrollControls { XCTFail("Returning from help must not start scrolling.") }
+        controls.place(near: rect, in: selection.bounds)
+        selection.addSubview(controls)
+        defer {
+            controls.dismissHelp(restoreFocus: false)
+            window.close()
+        }
+
+        let startButton = try XCTUnwrap(controls.subviews.first as? NSButton)
+        let helpButton = try XCTUnwrap(controls.subviews.last as? NSButton)
+        XCTAssertTrue(startButton.isEnabled)
+        helpButton.performClick(nil)
+        let panel = try XCTUnwrap(window.childWindows?.first as? ScrollCaptureHelpPanel)
+        XCTAssertTrue(controls.isShowingHelp)
+        XCTAssertFalse(startButton.isEnabled)
+        XCTAssertFalse(startButton.isHidden)
+        XCTAssertEqual(panel.frame.size, NSSize(width: 640, height: 480))
+        XCTAssertEqual(panel.frame.midX, window.frame.midX)
+        XCTAssertEqual(panel.frame.midY, window.frame.midY)
+        XCTAssertEqual(selection.currentSelectionRect, rect)
+
+        let content = try XCTUnwrap(panel.contentView)
+        let scroll = try XCTUnwrap(content.subviews.compactMap { $0 as? NSScrollView }.first)
+        let document = try XCTUnwrap(scroll.documentView)
+        let bottom = document.bounds.height - scroll.contentSize.height
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: bottom))
+        XCTAssertGreaterThan(scroll.documentVisibleRect.minY, 0)
+        let stack = try XCTUnwrap(document.subviews.first as? NSStackView)
+        let back = try XCTUnwrap(stack.arrangedSubviews.last as? NSButton)
+        back.performClick(nil)
+        XCTAssertFalse(controls.isShowingHelp)
+        XCTAssertTrue(startButton.isEnabled)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+        XCTAssertEqual(selection.currentSelectionRect, rect)
+    }
+
+    func testScrollHelpShowsAllIllustrationsAndReturnButtonInOneDocument() throws {
+        _ = NSApplication.shared
+
+        for width: CGFloat in [320, 640] {
+            var didGoBack = false
+            let size = NSSize(width: width, height: 480)
+            let controller = ScrollCaptureHelpController(size: size) { didGoBack = true }
+            let view = controller.view
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(view.bounds.size, size)
+            let scroll = try XCTUnwrap(view.subviews.compactMap { $0 as? NSScrollView }.first)
+            let stack = try XCTUnwrap(scroll.documentView?.subviews.first as? NSStackView)
+            let sections = stack.arrangedSubviews.compactMap { $0 as? NSStackView }
+            let images = sections.compactMap { $0.arrangedSubviews.last as? NSImageView }
+            XCTAssertEqual(images.compactMap(\.image).count, 3)
+            XCTAssertEqual(scroll.frame, view.bounds)
+            XCTAssertEqual(stack.edgeInsets.top, 60)
+            XCTAssertGreaterThan(stack.bounds.height, scroll.contentSize.height)
+            let back = try XCTUnwrap(stack.arrangedSubviews.last as? NSButton)
+            let document = try XCTUnwrap(scroll.documentView)
+            let buttonRect = document.convert(back.bounds, from: back)
+            XCTAssertFalse(scroll.documentVisibleRect.intersects(buttonRect))
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: document.bounds.height - scroll.contentSize.height))
+            XCTAssertTrue(scroll.documentVisibleRect.contains(buttonRect))
+            back.performClick(nil)
+            XCTAssertTrue(didGoBack)
+        }
+    }
+
     func testCaptureModeBarDragCanCrossNotch() throws {
         _ = NSApplication.shared
         let bounds = NSRect(x: 0, y: 0, width: 1800, height: 1000)

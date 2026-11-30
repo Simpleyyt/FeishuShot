@@ -210,7 +210,7 @@
 /* Toast */
 "copiedToClipboard" = "已复制到剪贴板";
 "mergedLongScreenshot" = "已合并长截图";
-"autoScrollPermissionNeeded" = "长截图需要辅助功能权限，请在系统设置 → 隐私与安全性 → 辅助功能中授权 飞书截图助手";
+"autoScrollPermissionNeeded" = "自动滚动需要辅助功能权限。请在「系统设置 → 隐私与安全性 → 辅助功能」中允许飞书截图助手。";
 "cropLongScreenshotHint" = "拖动上下边裁剪长图，回车或点对勾确认";
 "scrollCaptureHint" = "按任意键结束滚动";
 "scrollCaptureManualHint" = "请匀速、缓慢滚动页面，结束后按任意键或点击绿色按钮";
@@ -797,6 +797,14 @@
 "captureOCREdit" = "编辑";
 "captureOCRDone" = "完成";
 "captureScrollHelp" = "帮助";
+"captureScrollGuideTitle" = "如何滚动截图";
+"captureScrollGuideRegionTitle" = "滚动截图时，如何选择截图区域？";
+"captureScrollGuideRegionDetail" = "截图区域应仅包含可滚动的内容，尽量避免滚动条、悬浮不动的内容、动画或视频。";
+"captureScrollGuideScrollTitle" = "缓慢向上或向下滚动，截取需要的内容";
+"captureScrollGuideScrollDetail" = "滚动过快可能会导致截图中断，请尽量平缓操作。在截图过程中，尽量避免水平方向的偏移，保持垂直的滚动。";
+"captureScrollGuideFinishTitle" = "滚动截图完成后，可复制、下载或编辑该图片";
+"captureScrollGuideFinishDetail" = "滚动截图完成后，点击“✓”，截取好的长图会自动复制到剪贴板中，可直接粘贴使用。你也可以点击“下载”，将该图片保存至本地。如需编辑图片，可点击“编辑”。";
+"captureScrollGuideBack" = "回到滚动截图";
 "captureRecordingFormat" = "选择格式";
 
 "captureScrollRunning" = "请缓慢向上或向下滚动页面，或点击“自动滚动”，开始截图";

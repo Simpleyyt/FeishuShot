@@ -209,7 +209,7 @@
 /* Toast */
 "copiedToClipboard" = "クリップボードにコピーしました";
 "mergedLongScreenshot" = "長いスクリーンショットを結合しました";
-"autoScrollPermissionNeeded" = "スクロールキャプチャにはアクセシビリティ権限が必要です。システム設定 → プライバシーとセキュリティ → アクセシビリティ で FeishuShot を許可してください";
+"autoScrollPermissionNeeded" = "自動スクロールにはアクセシビリティ権限が必要です。システム設定 → プライバシーとセキュリティ → アクセシビリティで FeishuShot を許可してください。";
 "cropLongScreenshotHint" = "上下の端をドラッグしてトリミング — Enter キーまたは ✓ をタップ";
 "scrollCaptureHint" = "任意のキーでスクロールを終了";
 "scrollCaptureManualHint" = "ゆっくり一定の速さでスクロールし、終わったら任意のキーか緑のボタンを押す";
@@ -796,6 +796,14 @@
 "captureOCREdit" = "編集";
 "captureOCRDone" = "完了";
 "captureScrollHelp" = "ヘルプ";
+"captureScrollGuideTitle" = "スクロールスクリーンショットの撮り方";
+"captureScrollGuideRegionTitle" = "スクロールできる範囲を選択する";
+"captureScrollGuideRegionDetail" = "スクロールバー、固定されたヘッダー、アニメーション、動画は選択範囲から外します。";
+"captureScrollGuideScrollTitle" = "上下にゆっくりスクロールする";
+"captureScrollGuideScrollDetail" = "手動で撮るときは一定の速度で縦にスクロールします。撮影の開始後に「自動スクロール」を選ぶこともできます。自動スクロールには macOS のアクセシビリティ権限が必要です。";
+"captureScrollGuideFinishTitle" = "画像をコピー、保存、または編集する";
+"captureScrollGuideFinishDetail" = "チェックマークでコピーできます。画像を保存するには「ダウンロード」、変更するには「編集」を選びます。";
+"captureScrollGuideBack" = "スクロールスクリーンショットに戻る";
 "captureRecordingFormat" = "形式";
 
 "captureRecordingCamera" = "カメラ";

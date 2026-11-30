@@ -592,8 +592,12 @@ class SelectionView: NSView {
 
     func updateCursor(at point: NSPoint) {
         guard bounds.contains(point) else { return }
-        if let grip = hitTest(convert(point, to: superview)) as? ToolbarDragHandle,
-           let moveCursor = grip.moveCursor {
+        let hit = hitTest(convert(point, to: superview))
+        if hit is ModeTabButton || hit is CenteredScrollActionButton {
+            NSCursor.pointingHand.set()
+            return
+        }
+        if let grip = hit as? ToolbarDragHandle, let moveCursor = grip.moveCursor {
             moveCursor.set()
             return
         }
@@ -602,7 +606,7 @@ class SelectionView: NSView {
             return
         }
 
-        if recordingSelection, hitTest(convert(point, to: superview)) !== self {
+        if recordingSelection, hit !== self {
             NSCursor.arrow.set()
             return
         }
@@ -611,7 +615,7 @@ class SelectionView: NSView {
             return
         }
         // The selection's tracking area also covers the canvas and toolbars.
-        if state == .selected, hitTest(convert(point, to: superview)) !== self { return }
+        if state == .selected, hit !== self { return }
         if state == .drawing || (state == .idle && !selectionLocked) ||
             (state == .selected && selectionRect?.contains(point) == false && (!selectionLocked || allowsSelectionReplacement)) {
             Self.selectionCrosshairCursor.set()

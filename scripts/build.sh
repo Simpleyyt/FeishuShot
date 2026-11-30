@@ -39,7 +39,7 @@ cp Sources/FeishuShot/App/Info.plist "$APP/Contents/Info.plist"
 # 本地化与应用图标
 for lproj in Resources/*.lproj; do cp -R "$lproj" "$APP/Contents/Resources/"; done
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-cp -R "$BIN/FeishuShot_PermissionFlow.bundle" "$APP/Contents/Resources/"
+cp -R "$BIN/FeishuShot_PermissionFlow.bundle" "$BIN/FeishuShot_FeishuShot.bundle" "$APP/Contents/Resources/"
 
 echo "▶ 签名 ($SIGN)"
 if [ "$SIGN" = "-" ]; then

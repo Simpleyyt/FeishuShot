@@ -209,7 +209,7 @@
 /* Toast */
 "copiedToClipboard" = "Copié dans le presse-papiers";
 "mergedLongScreenshot" = "Capture longue fusionnée";
-"autoScrollPermissionNeeded" = "La capture défilante nécessite l'autorisation Accessibilité — autorisez FeishuShot dans Réglages Système → Confidentialité et sécurité → Accessibilité";
+"autoScrollPermissionNeeded" = "Le défilement automatique nécessite l’accès Accessibilité. Autorisez FeishuShot dans Réglages Système → Confidentialité et sécurité → Accessibilité.";
 "cropLongScreenshotHint" = "Faites glisser les bords haut/bas pour rogner — appuyez sur Entrée ou touchez ✓";
 "scrollCaptureHint" = "Appuyez sur n'importe quelle touche pour arrêter le défilement";
 "scrollCaptureManualHint" = "Faites défiler lentement et régulièrement, puis appuyez sur une touche ou cliquez sur le bouton vert";
@@ -798,3 +798,12 @@
 "welcomeGuideMenu" = "Lancez une capture depuis l’icône dans la barre des menus ou configurez un raccourci dans les réglages de l’app.";
 "pauseCaptureWhenFeishuRuns" = "Suspendre les captures pendant que Feishu est ouvert";
 "welcomeGuideFeishu" = "Cette option est activée par défaut. Les captures reprennent à la fermeture de Feishu. Désactivez-la dans les réglages.";
+
+"captureScrollGuideTitle" = "Prendre une capture d’écran défilante";
+"captureScrollGuideRegionTitle" = "Sélectionner la zone à faire défiler";
+"captureScrollGuideRegionDetail" = "Sélectionnez uniquement le contenu qui défile. Évitez les barres de défilement, les en-têtes fixes, les animations et les vidéos.";
+"captureScrollGuideScrollTitle" = "Faire défiler lentement vers le haut ou le bas";
+"captureScrollGuideScrollDetail" = "Faites défiler l’écran régulièrement dans un seul sens vertical. Après avoir lancé la capture, vous pouvez aussi choisir le défilement automatique, qui nécessite l’accès Accessibilité de macOS.";
+"captureScrollGuideFinishTitle" = "Copier, télécharger ou modifier la capture";
+"captureScrollGuideFinishDetail" = "Cliquez sur la coche pour copier l’image. Cliquez sur Télécharger pour l’enregistrer ou sur Modifier pour la retoucher.";
+"captureScrollGuideBack" = "Revenir à la capture défilante";

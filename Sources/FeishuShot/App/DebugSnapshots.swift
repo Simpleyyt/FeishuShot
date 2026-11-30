@@ -18,6 +18,7 @@ enum DebugSnapshots {
             if let view = settings.window?.contentView {
                 write(view, to: out.appendingPathComponent("settings-\(tag).png"))
             }
+            writeScrollCaptureHelp(to: out)
             let copied = ToastContentView(message: L10n.copiedToClipboard, style: .clipboardSuccess)
             write(copied, to: out.appendingPathComponent("clipboard-success.png"))
             for dark in [false, true] {
@@ -59,6 +60,19 @@ enum DebugSnapshots {
             NSApp.terminate(nil)
         }
         return true
+    }
+
+    private static func writeScrollCaptureHelp(to directory: URL) {
+        let panel = ScrollCaptureHelpPanel(in: NSRect(x: 0, y: 0, width: 1024, height: 768)) {}
+        guard let view = panel.contentView,
+              let scroll = view.subviews.first(where: { $0 is NSScrollView }) as? NSScrollView,
+              let document = scroll.documentView else { return }
+
+        write(view, to: directory.appendingPathComponent("scroll-help-top.png"))
+        let bottom = max(0, document.bounds.height - scroll.contentSize.height)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: bottom))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        write(view, to: directory.appendingPathComponent("scroll-help-bottom.png"))
     }
 
     private static func toolbarScene(dark: Bool, options: (ToolbarItemID, NSView & PointedEditorOptions)? = nil) -> NSView {

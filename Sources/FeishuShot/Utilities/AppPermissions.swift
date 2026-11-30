@@ -3,12 +3,14 @@ import AVFoundation
 import PermissionFlow
 
 enum AppPermissions {
-    static var allRequiredGranted: Bool {
-        accessibilityGranted && screenRecordingGranted
-    }
-
     static var accessibilityGranted: Bool {
         AXIsProcessTrusted()
+    }
+
+    /// The system prompt is only requested from the automatic scrolling control.
+    static func requestAccessibilityPermission() {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
     static var screenRecordingGranted: Bool {
@@ -17,16 +19,24 @@ enum AppPermissions {
 
     static let screenRecordingRestartArgument = "--after-screen-recording-restart"
 
-    @MainActor private static var screenRecordingGuide: PermissionFlowController?
+    @MainActor private static var permissionGuide: PermissionFlowController?
     @MainActor private static var isRestarting = false
 
     @MainActor static func openScreenRecordingSettings() {
-        let guide = screenRecordingGuide ?? PermissionFlowController(
+        openSettings(.screenRecording)
+    }
+
+    @MainActor static func openAccessibilitySettings() {
+        openSettings(.accessibility)
+    }
+
+    @MainActor private static func openSettings(_ pane: PermissionFlowPane) {
+        let guide = permissionGuide ?? PermissionFlowController(
             configuration: PermissionFlowConfiguration(requiredAppURLs: [Bundle.main.bundleURL])
         )
-        screenRecordingGuide = guide
+        permissionGuide = guide
         guide.setLocaleIdentifier(Defaults.language.lprojName)
-        guide.authorize(pane: .screenRecording)
+        guide.authorize(pane: pane)
     }
 
     @MainActor static func restartAfterScreenRecordingChange() {
@@ -55,12 +65,20 @@ enum AppPermissions {
     }
 
     @MainActor static func closeScreenRecordingGuide() {
-        screenRecordingGuide?.closePanel()
-        screenRecordingGuide = nil
+        closeGuide(for: .screenRecording)
     }
 
-    /// Optional permission — NOT part of `allRequiredGranted`. Synchronous,
-    /// non-prompting check.
+    @MainActor static func closeAccessibilityGuide() {
+        closeGuide(for: .accessibility)
+    }
+
+    @MainActor private static func closeGuide(for pane: PermissionFlowPane) {
+        guard let guide = permissionGuide, guide.currentPane == pane else { return }
+        guide.closePanel()
+        permissionGuide = nil
+    }
+
+    /// Optional permission. Synchronous, non-prompting check.
     static var microphoneGranted: Bool {
         AVAudioApplication.shared.recordPermission == .granted
     }
