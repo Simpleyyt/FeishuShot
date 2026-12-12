@@ -107,6 +107,7 @@ class OverlayWindowController {
     private var windowPrefetchTask: Task<NSImage?, Never>?
     private var snapshotCaptureFinished = false
     private var pendingSelection: PendingSelection?
+    private var confirmWhenSelectionIsReady = false
     private let onComplete: (NSImage?) -> Void
     private let onRequestFocusReturn: (() -> Void)?
     private let onSuspend: ((SuspendedEditDraft) -> Void)?
@@ -1327,6 +1328,7 @@ class OverlayWindowController {
         prefetchedWindow = nil
         pendingWindowCapture = nil
         pendingSelection = nil
+        confirmWhenSelectionIsReady = false
         ToastWindow.dismiss()
 
         if cursorWasPushed, !cursorPopped {
@@ -1555,7 +1557,20 @@ extension OverlayWindowController: SelectionViewDelegate {
     }
 
     func selectionDidDoubleClickInsideSelection(inView view: NSView) {
+        guard let selectionView = view as? SelectionView, selectionView === activeSelectionView else { return }
+        if captureMode == .screenshot, postCaptureAction == .edit,
+           pendingSelection != nil || pendingWindowCapture != nil {
+            confirmWhenSelectionIsReady = true
+            return
+        }
+        guard selectionView.selectionInteractionEnabled else { return }
         confirmFromKeyboard()
+    }
+
+    private func confirmSelectionIfRequested() {
+        guard confirmWhenSelectionIsReady, let editController else { return }
+        confirmWhenSelectionIsReady = false
+        editController.confirmFromKeyboard()
     }
 
     func selectionDidReplace(rect: NSRect, inView view: SelectionView) {
@@ -1745,6 +1760,7 @@ extension OverlayWindowController: SelectionViewDelegate {
                 isWindowCapture: true
             )
             editController?.attachWindowCapturePreparation(preparation)
+            confirmSelectionIfRequested()
             return
         }
 
@@ -1850,6 +1866,7 @@ extension OverlayWindowController: SelectionViewDelegate {
                 windowBaseImage: windowBaseImage,
                 isWindowCapture: shouldApplyWindowEffects
             )
+            confirmSelectionIfRequested()
         case .quickPin, .textRecognition, .copyImageText:
             completeImmediateAction(request, preSnapshot: preSnapshot, windowBaseImage: windowBaseImage)
         }

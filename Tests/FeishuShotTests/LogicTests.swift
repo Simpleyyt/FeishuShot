@@ -293,6 +293,72 @@ final class LogicTests: XCTestCase {
         }
     }
 
+    func testSelectionDoubleClickCompletesCaptureAndClosesOverlay() throws {
+        let app = NSApplication.shared
+        for snapshotReady in [true, false] {
+            let snapshots = DeferredScreenshotSnapshot()
+            var output: [NSImage?] = []
+            let completed = expectation(description: "Screenshot completed (snapshot ready: \(snapshotReady))")
+            let controller = OverlayWindowController(
+                snapshotProvider: snapshots,
+                windowSnapshotLoader: { _ in .success([]) },
+                eventTrackingStateProvider: { false },
+                onComplete: { image in
+                    output.append(image)
+                    if image != nil { completed.fulfill() }
+                }
+            )
+            defer { controller.cancel() }
+            controller.activate()
+            let selection = try XCTUnwrap(controller.activeSelectionViews.first)
+            let window = try XCTUnwrap(selection.window)
+            let display = try XCTUnwrap(window.screen)
+            let displayID = try XCTUnwrap(
+                display.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+            )
+            let bitmap = try XCTUnwrap(CGContext(
+                data: nil, width: Int(display.frame.width), height: Int(display.frame.height),
+                bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            bitmap.setFillColor(NSColor.systemBlue.cgColor)
+            bitmap.fill(CGRect(origin: .zero, size: display.frame.size))
+            let snapshot = try XCTUnwrap(bitmap.makeImage())
+            func deliverSnapshot() { snapshots.deliver(.image(displayID: displayID, image: snapshot)) }
+            func mouse(_ type: NSEvent.EventType, at point: NSPoint, clicks: Int = 1) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: selection.convert(point, to: nil), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
+                ))
+            }
+
+            if snapshotReady {
+                let applied = expectation(description: "Snapshot delivered on the main run loop")
+                deliverSnapshot()
+                MainRunLoopScheduler.perform { applied.fulfill() }
+                wait(for: [applied], timeout: 1)
+                XCTAssertEqual(controller.appliedSnapshotCount, 1)
+            }
+            selection.mouseDown(with: try mouse(.leftMouseDown, at: NSPoint(x: 50, y: 60)))
+            selection.mouseDragged(with: try mouse(.leftMouseDragged, at: NSPoint(x: 350, y: 280)))
+            selection.mouseUp(with: try mouse(.leftMouseUp, at: NSPoint(x: 350, y: 280)))
+            XCTAssertEqual(controller.isWaitingForSnapshot, !snapshotReady)
+
+            let center = NSPoint(x: 200, y: 170)
+            app.sendEvent(try mouse(.leftMouseDown, at: center))
+            app.sendEvent(try mouse(.leftMouseUp, at: center))
+            app.sendEvent(try mouse(.leftMouseDown, at: center, clicks: 2))
+            if !snapshotReady { deliverSnapshot() }
+
+            wait(for: [completed], timeout: 1)
+            XCTAssertEqual(output.count, 1)
+            XCTAssertEqual((output.first ?? nil)?.size, NSSize(width: 300, height: 220))
+            XCTAssertTrue(controller.isCaptureSessionEnded)
+            XCTAssertNil(selection.window)
+        }
+    }
+
     func testDoubleClickOnCommittedTextConfirmsScreenshot() throws {
         _ = NSApplication.shared
 
@@ -900,5 +966,23 @@ private final class SelectionCompletionRecorder: SelectionViewDelegate {
 
     func selectionDidComplete(rect: NSRect, inView view: NSView, isWindowSelection: Bool, windowID: CGWindowID?) {
         completions.append((rect, isWindowSelection, windowID))
+    }
+}
+
+private final class DeferredScreenshotSnapshot: ScreenSnapshotProviding {
+    private var eventHandler: ((ScreenSnapshotEvent) -> Void)?
+
+    func prewarm() {}
+
+    func capture(
+        targets: [ScreenSnapshotTarget],
+        eventHandler: @escaping (ScreenSnapshotEvent) -> Void
+    ) -> ScreenSnapshotCancellation {
+        self.eventHandler = eventHandler
+        return { [weak self] in self?.eventHandler = nil }
+    }
+
+    func deliver(_ event: ScreenSnapshotEvent) {
+        eventHandler?(event)
     }
 }

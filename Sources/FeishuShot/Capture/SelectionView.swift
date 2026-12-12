@@ -403,7 +403,6 @@ class SelectionView: NSView {
         guard event.clickCount >= 2,
               state == .selected,
               selectionLocked,
-              selectionInteractionEnabled,
               let rect = selectionRect
         else { return false }
         return rect.contains(point)
