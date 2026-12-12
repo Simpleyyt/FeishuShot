@@ -334,6 +334,54 @@ final class LogicTests: XCTestCase {
         }
     }
 
+    func testDesktopClickSelectsTheDisplayAndDraggingSelectsARegion() throws {
+        _ = NSApplication.shared
+        let displayBounds = NSRect(x: 0, y: 0, width: 600, height: 500)
+        let start = NSPoint(x: 80, y: 100)
+        let end = NSPoint(x: 280, y: 240)
+
+        func mouse(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1
+            ))
+        }
+
+        let clicked = SelectionView(frame: displayBounds)
+        let clickDelegate = SelectionCompletionRecorder()
+        clicked.delegate = clickDelegate
+        clicked.selectsDisplayOnDesktopClick = true
+        clicked.mouseDown(with: try mouse(.leftMouseDown, at: start))
+        XCTAssertTrue(clickDelegate.completions.isEmpty)
+        let slightMovement = NSPoint(x: start.x + 1, y: start.y - 2)
+        clicked.mouseDragged(with: try mouse(.leftMouseDragged, at: slightMovement))
+        clicked.mouseUp(with: try mouse(.leftMouseUp, at: slightMovement))
+        XCTAssertEqual(clickDelegate.completions.map(\.rect), [displayBounds])
+        XCTAssertEqual(clicked.currentSelectionRect, displayBounds)
+        XCTAssertEqual(clickDelegate.completions.first?.isWindowSelection, false)
+        XCTAssertNil(clickDelegate.completions.first?.windowID)
+
+        let dragged = SelectionView(frame: displayBounds)
+        let dragDelegate = SelectionCompletionRecorder()
+        dragged.delegate = dragDelegate
+        dragged.selectsDisplayOnDesktopClick = true
+        dragged.mouseDown(with: try mouse(.leftMouseDown, at: start))
+        dragged.mouseDragged(with: try mouse(.leftMouseDragged, at: end))
+        dragged.mouseUp(with: try mouse(.leftMouseUp, at: end))
+        let region = NSRect(x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y)
+        XCTAssertEqual(dragDelegate.completions.map(\.rect), [region])
+        XCTAssertEqual(dragged.currentSelectionRect, region)
+
+        let disabled = SelectionView(frame: displayBounds)
+        let disabledDelegate = SelectionCompletionRecorder()
+        disabled.delegate = disabledDelegate
+        disabled.mouseDown(with: try mouse(.leftMouseDown, at: start))
+        disabled.mouseUp(with: try mouse(.leftMouseUp, at: start))
+        XCTAssertTrue(disabledDelegate.completions.isEmpty)
+        XCTAssertNil(disabled.currentSelectionRect)
+    }
+
     func testAnnotatedSelectionStaysInPlaceAndCanOnlyBeReplacedWithoutDrawingTool() throws {
         _ = NSApplication.shared
         let view = SelectionView(frame: NSRect(x: 0, y: 0, width: 600, height: 500))
@@ -842,5 +890,15 @@ final class LogicTests: XCTestCase {
         StatusBarController.presentBackgroundUpdatePrompt(version: "9.9.9", required: false)
         XCTAssertTrue(StatusBarController.hasPendingUpdatePrompt, "update prompt must be held while capturing")
         StatusBarController.isCaptureActive = { false }
+    }
+}
+
+private final class SelectionCompletionRecorder: SelectionViewDelegate {
+    var completions: [(rect: NSRect, isWindowSelection: Bool, windowID: CGWindowID?)] = []
+
+    func selectionDidStart(reason: SelectionStartReason) {}
+
+    func selectionDidComplete(rect: NSRect, inView view: NSView, isWindowSelection: Bool, windowID: CGWindowID?) {
+        completions.append((rect, isWindowSelection, windowID))
     }
 }

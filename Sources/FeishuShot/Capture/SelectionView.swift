@@ -11,9 +11,9 @@ protocol SelectionViewDelegate: AnyObject {
     func selectionDidHoverWindow(_ window: DetectedWindow?)
     /// - Parameter isWindowSelection: true when the rect came from clicking a
     ///   detected window (no drag), so the editor can apply window-only
-    ///   effects like rounded corners. False for free-drag / resize / preset.
+    ///   effects like rounded corners. False for display clicks, drags, and presets.
     /// - Parameter windowID: the WindowServer id for clicked-window captures.
-    ///   nil for free-drag / resize / preset selections.
+    ///   nil for display clicks, drags, and presets.
     func selectionDidComplete(rect: NSRect, inView view: NSView, isWindowSelection: Bool, windowID: CGWindowID?)
     func selectionDidReplace(rect: NSRect, inView view: SelectionView)
     func selectionDidChange(rect: NSRect, inView view: NSView)
@@ -179,6 +179,7 @@ class SelectionView: NSView {
 
     /// Set by OverlayWindowController so the view can detect windows under the cursor.
     var windowDetector: WindowDetector?
+    var selectsDisplayOnDesktopClick = false
 
     /// The window rect currently highlighted under the cursor (view coordinates).
     /// This is clipped to the overlay's visible bounds so the hover cutout
@@ -190,10 +191,9 @@ class SelectionView: NSView {
     private var hoverWindowFullRect: NSRect?
     private var hoverWindowID: CGWindowID?
 
-    /// Pending window selection — confirmed on mouseUp if no significant drag occurs.
-    private var pendingWindowRect: NSRect?
-    private var pendingWindowID: CGWindowID?
-    private let windowClickThreshold: CGFloat = 4
+    /// Confirm the clicked window or display only if the pointer stays near mouseDown.
+    private var pendingClickSelection: (rect: NSRect, windowID: CGWindowID?)?
+    private let clickThreshold: CGFloat = 4
 
     // MARK: - Constants
 
@@ -335,22 +335,18 @@ class SelectionView: NSView {
             return
         }
 
-        // On a highlighted window: defer confirmation until mouseUp.
-        // If the user drags past the threshold, fall through to free-form drawing.
-        if state == .idle, let hoverRect = hoverWindowRect {
-            pendingWindowRect = hoverWindowFullRect ?? hoverRect
-            pendingWindowID = hoverWindowID
-            hoverWindowRect = nil
-            hoverWindowFullRect = nil
-            hoverWindowID = nil
-            selectionOrigin = point
-            dragStart = point
-            selectionRect = NSRect(origin: point, size: .zero)
-            state = .drawing
-            dragAction = .drawNew
-            delegate?.selectionDidStart(reason: .newSelection)
-            needsDisplay = true
-            return
+        pendingClickSelection = nil
+        if state == .idle, !selectionLocked {
+            updateWindowHover(with: event)
+            if let windowRect = hoverWindowFullRect, let windowID = hoverWindowID {
+                pendingClickSelection = (windowRect, windowID)
+                // Keep the hovered window's prefetch available for the click.
+                hoverWindowRect = nil
+                hoverWindowFullRect = nil
+                hoverWindowID = nil
+            } else if selectsDisplayOnDesktopClick, bounds.contains(point) {
+                pendingClickSelection = (bounds, nil)
+            }
         }
 
         if let rect = selectionRect, state == .selected {
@@ -386,6 +382,7 @@ class SelectionView: NSView {
 
         // Start drawing new selection
         selectionOrigin = point
+        dragStart = point
         selectionRect = NSRect(origin: point, size: .zero)
         state = .drawing
         dragAction = .drawNew
@@ -431,17 +428,8 @@ class SelectionView: NSView {
 
         case .drawNew:
             Self.selectionCrosshairCursor.set()
-            // If still within click threshold, keep the pending window rect alive
-            if pendingWindowRect != nil {
-                let dx = abs(point.x - dragStart.x)
-                let dy = abs(point.y - dragStart.y)
-                if dx < windowClickThreshold && dy < windowClickThreshold {
-                    return  // no visual update yet — wait for more movement or mouseUp
-                }
-                // Drag exceeded threshold → discard window snap, proceed with free draw
-                pendingWindowRect = nil
-                pendingWindowID = nil
-            }
+            if pendingClickSelection != nil, !movedPastClickThreshold(to: point) { return }
+            pendingClickSelection = nil
             selectionRect = SelectionView.dragRect(
                 from: selectionOrigin,
                 to: point,
@@ -480,6 +468,10 @@ class SelectionView: NSView {
         }
     }
 
+    private func movedPastClickThreshold(to point: NSPoint) -> Bool {
+        abs(point.x - dragStart.x) >= clickThreshold || abs(point.y - dragStart.y) >= clickThreshold
+    }
+
     private func clampedForMove(_ rect: NSRect) -> NSRect {
         let adjustmentBounds = selectionAdjustmentBounds ?? bounds
         var result = rect
@@ -503,31 +495,25 @@ class SelectionView: NSView {
         }
         defer {
             dragAction = .none
+            pendingClickSelection = nil
             refreshCursorRects()
             updateCursor(at: point)
         }
 
         switch dragAction {
         case .drawNew:
-            // Click without drag → confirm the pending window selection
-            if let windowRect = pendingWindowRect {
-                let windowID = pendingWindowID
-                pendingWindowRect = nil
-                pendingWindowID = nil
-                selectionRect = windowRect
-                state = .selected
-                delegate?.selectionDidComplete(rect: windowRect, inView: self, isWindowSelection: true, windowID: windowID)
-                needsDisplay = true
-                return
-            }
-            guard let rect = selectionRect, rect.width >= 5, rect.height >= 5 else {
+            let click = movedPastClickThreshold(to: point) ? nil : pendingClickSelection
+            guard let rect = click?.rect ?? selectionRect,
+                  click != nil || (rect.width >= 5 && rect.height >= 5) else {
                 selectionRect = nil
                 state = .idle
                 needsDisplay = true
                 return
             }
+            selectionRect = rect
             state = .selected
-            delegate?.selectionDidComplete(rect: rect, inView: self, isWindowSelection: false, windowID: nil)
+            let windowID = click?.windowID
+            delegate?.selectionDidComplete(rect: rect, inView: self, isWindowSelection: windowID != nil, windowID: windowID)
             needsDisplay = true
 
         case .replaceSelection:

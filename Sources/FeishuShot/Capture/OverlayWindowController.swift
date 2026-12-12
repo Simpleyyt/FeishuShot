@@ -470,6 +470,10 @@ class OverlayWindowController {
         return true
     }
 
+    private var selectsDisplayOnDesktopClick: Bool {
+        shouldCaptureSnapshots && postCaptureAction == .edit && captureMode == .screenshot
+    }
+
     private func startWindowEnumeration(generation: Int) {
         guard presetImage == nil,
               suspendedDraft == nil,
@@ -635,6 +639,7 @@ class OverlayWindowController {
             let selectionView = SelectionView(frame: screen.frame)
             selectionView.delegate = self
             selectionView.windowDetector = windowDetector
+            selectionView.selectsDisplayOnDesktopClick = selectsDisplayOnDesktopClick
             selectionView.aspectRatio = usesAspectRatioSelection ? Self.persistedSelectionAspectRatio : nil
             selectionView.onFirstDrawCompleted = { [weak self] in
                 self?.recordFirstDraw(generation: generation)
@@ -1863,6 +1868,9 @@ extension OverlayWindowController: SelectionViewDelegate {
             return false
         }
         captureMode = mode
+        for view in activeSelectionViews {
+            view.selectsDisplayOnDesktopClick = selectsDisplayOnDesktopClick
+        }
         modeBar?.select(mode)
         guard let request = modeSelection else { return true }
         editController?.tearDown()
